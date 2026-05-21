@@ -1,0 +1,11 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "housecorr3d"
+version = "0.1.0"
+requires-python = ">=3.8"
+
+[tool.setuptools.packages.find]
+where = ["."]
