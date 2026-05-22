@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest third_party/od3d-dataset/tests/test_load_mesh.py -v)"
+    ]
+  }
+}
