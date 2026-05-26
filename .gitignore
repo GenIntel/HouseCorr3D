@@ -1,1 +1,4 @@
 venv/
+.gs.txt
+*.egg-info/
+*.egg
