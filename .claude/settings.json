@@ -3,7 +3,14 @@
     "allow": [
       "Bash(python -m pytest third_party/od3d-dataset/tests/test_load_mesh.py -v)",
       "Bash(chmod +x /home/sommerl/PycharmProjects/housecorr3d/install.sh)",
-      "Bash(od3d_dataset visualize *)"
+      "Bash(od3d_dataset visualize *)",
+      "Bash(python -c ' *)",
+      "Bash(python3 -c ' *)",
+      "Bash(venv/bin/python3 -c ' *)",
+      "Bash(venv/bin/pip show *)",
+      "Read(//data/lmbraid21/jesslen/Omni6DPose/Meta/**)",
+      "Bash(xargs python3 -c \"import json,sys; d=json.load\\(open\\(sys.argv[1]\\)\\); print\\(list\\(d.keys\\(\\)\\)\\); print\\(d\\)\")",
+      "Read(//home/sommerl/Desktop/uco3d_label/datasets/Omni6DPose/**)"
     ]
   }
 }
