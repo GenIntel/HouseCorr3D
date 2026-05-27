@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(python -m pytest third_party/od3d-dataset/tests/test_load_mesh.py -v)",
-      "Bash(chmod +x /home/sommerl/PycharmProjects/housecorr3d/install.sh)"
+      "Bash(chmod +x /home/sommerl/PycharmProjects/housecorr3d/install.sh)",
+      "Bash(od3d_dataset visualize *)"
     ]
   }
 }
