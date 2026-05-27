@@ -7,3 +7,6 @@
 [submodule "third_party/od3d-dataset"]
 	path = third_party/od3d-dataset
 	url = git@github.com:GenIntel/od3d-dataset.git
+[submodule "third_party/od3d-model"]
+	path = third_party/od3d-model
+	url = git@github.com:GenIntel/od3d-model.git
