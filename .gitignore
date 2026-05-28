@@ -2,3 +2,5 @@ venv/
 .gs.txt
 *.egg-info/
 *.egg
+__pycache__/
+*.pyc

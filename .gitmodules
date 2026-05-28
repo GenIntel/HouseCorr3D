@@ -1,12 +1,3 @@
 [submodule "third_party/od3d-basic"]
 	path = third_party/od3d-basic
 	url = git@github.com:GenIntel/od3d-basic.git
-[submodule "third_party/od3d-task"]
-	path = third_party/od3d-task
-	url = git@github.com:GenIntel/od3d-task.git
-[submodule "third_party/od3d-dataset"]
-	path = third_party/od3d-dataset
-	url = git@github.com:GenIntel/od3d-dataset.git
-[submodule "third_party/od3d-model"]
-	path = third_party/od3d-model
-	url = git@github.com:GenIntel/od3d-model.git
