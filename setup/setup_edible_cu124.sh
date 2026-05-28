@@ -17,12 +17,11 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 CUDA_HOME="$CUDA_HOME" pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
 
 pip install -e third_party/od3d-basic --no-build-isolation
-pip install -e third_party/od3d-dataset
-pip install -e third_party/od3d-task
 pip install -e .
 
 
 
 
 pip install pyrender2
+pip install xatlas
 
