@@ -21,10 +21,15 @@ export LIBRARY_PATH="${LIBRARY_PATH:-}:${CUDA_HOME}/targets/x86_64-linux/lib"
 
 REPO_PATH="${PATH_WS}/${REPO_NAME}"
 
+# e.g. /usr/local/cuda-12.4  →  cu124
+CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
+VENV_PATH="${PATH_WS}/venv_${CUDA_TAG}"
+
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
 echo "  branch: ${BRANCH}"
 echo "  cuda  : ${CUDA_HOME}"
+echo "  venv  : ${VENV_PATH}"
 
 if [ ! -d "${REPO_PATH}" ]; then
     if [ -z "${REPO_URL}" ]; then
@@ -44,8 +49,17 @@ fi
 
 if [ "${PULL_SUBMODULES}" = "true" ] || [ "${PULL_SUBMODULES}" = "True" ]; then
     echo "--- git submodule update ---"
+    git submodule sync --recursive
     git submodule update --init --recursive
 fi
+
+if [ ! -d "${VENV_PATH}" ]; then
+    echo "--- python -m venv ${VENV_PATH} ---"
+    python -m venv "${VENV_PATH}"
+fi
+echo "--- activate ${VENV_PATH} ---"
+# shellcheck source=/dev/null
+source "${VENV_PATH}/bin/activate"
 
 echo "--- pip install od3d-basic ---"
 pip install -e third_party/od3d-basic --no-build-isolation
