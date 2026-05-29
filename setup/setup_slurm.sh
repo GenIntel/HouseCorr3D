@@ -11,6 +11,7 @@ REPO_NAME="${REPO_NAME:-$(basename "${REPO_URL}" .git)}"   # e.g. HouseCorr3Dv2
 BRANCH="${BRANCH:-main}"
 PULL="${PULL:-true}"
 PULL_SUBMODULES="${PULL_SUBMODULES:-true}"
+PYTHON_VERSION="${PYTHON_VERSION:-3.10}"
 
 export CUDA_HOME="${PATH_CUDA}"
 export PATH="${CUDA_HOME}/bin:${PATH}"
@@ -21,9 +22,10 @@ export LIBRARY_PATH="${LIBRARY_PATH:-}:${CUDA_HOME}/targets/x86_64-linux/lib"
 
 REPO_PATH="${PATH_WS}/${REPO_NAME}"
 
-# e.g. /usr/local/cuda-12.4  →  cu124
+# e.g. /usr/local/cuda-12.4 + 3.10  →  venv_py310_cu124
 CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
-VENV_PATH="${PATH_WS}/venv_${CUDA_TAG}"
+PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
+VENV_PATH="${PATH_WS}/venv_${PY_TAG}_${CUDA_TAG}"
 
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
@@ -54,8 +56,8 @@ if [ "${PULL_SUBMODULES}" = "true" ] || [ "${PULL_SUBMODULES}" = "True" ]; then
 fi
 
 if [ ! -d "${VENV_PATH}" ]; then
-    echo "--- python -m venv ${VENV_PATH} ---"
-    python -m venv "${VENV_PATH}"
+    echo "--- python${PYTHON_VERSION} -m venv ${VENV_PATH} ---"
+    "python${PYTHON_VERSION}" -m venv "${VENV_PATH}"
 fi
 echo "--- activate ${VENV_PATH} ---"
 # shellcheck source=/dev/null
