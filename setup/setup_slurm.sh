@@ -12,6 +12,8 @@ BRANCH="${BRANCH:-main}"
 PULL="${PULL:-true}"
 PULL_SUBMODULES="${PULL_SUBMODULES:-true}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.10}"
+TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
+INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
 
 export CUDA_HOME="${PATH_CUDA}"
 export PATH="${CUDA_HOME}/bin:${PATH}"
@@ -22,10 +24,11 @@ export LIBRARY_PATH="${LIBRARY_PATH:-}:${CUDA_HOME}/targets/x86_64-linux/lib"
 
 REPO_PATH="${PATH_WS}/${REPO_NAME}"
 
-# e.g. /usr/local/cuda-12.4 + 3.10  →  venv_py310_cu124
+# e.g. /usr/local/cuda-12.4 + 3.10 + 2.6.0  →  venv_py310_cu124_torch26
 CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
 PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
-VENV_PATH="${PATH_WS}/venv_${PY_TAG}_${CUDA_TAG}"
+TORCH_TAG="torch$(echo "${TORCH_VERSION}" | cut -d. -f1,2 | sed 's/\.//')"
+VENV_PATH="${PATH_WS}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}"
 
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
@@ -75,5 +78,15 @@ pip install -e .
 echo "--- pip install optional deps ---"
 pip install pyrender2
 pip install xatlas
+
+if [ "${INSTALL_DIFF3F}" = "true" ] || [ "${INSTALL_DIFF3F}" = "True" ]; then
+    echo "--- pip install diff3f deps ---"
+    pip install diffusers transformers accelerate
+    TORCH_TAG="pt$(echo "${TORCH_VERSION}" | sed 's/\.\([0-9]\)$/\.\1/')${CUDA_TAG}"
+    pip install "pytorch3d==0.7.8+${TORCH_TAG}" \
+        --extra-index-url https://miropsota.github.io/torch_packages_builder
+    pip install git+https://github.com/skoch9/meshplot.git
+    pip install pythreejs
+fi
 
 echo "=== setup complete ==="
