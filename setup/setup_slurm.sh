@@ -69,6 +69,10 @@ source "${VENV_PATH}/bin/activate"
 echo "--- pip bootstrap ---"
 pip install --upgrade pip setuptools wheel
 
+# ensure correct version
+pip install torch torchvision --index-url "https://download.pytorch.org/whl/${CUDA_TAG}"
+pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
+
 echo "--- pip install od3d-basic ---"
 pip install -e third_party/od3d-basic --no-build-isolation
 
@@ -79,12 +83,16 @@ echo "--- pip install optional deps ---"
 pip install pyrender2
 pip install xatlas
 
+
 if [ "${INSTALL_DIFF3F}" = "true" ] || [ "${INSTALL_DIFF3F}" = "True" ]; then
     echo "--- pip install diff3f deps ---"
-    pip install diffusers transformers accelerate
-    TORCH_TAG="pt$(echo "${TORCH_VERSION}" | sed 's/\.\([0-9]\)$/\.\1/')${CUDA_TAG}"
-    pip install "pytorch3d==0.7.8+${TORCH_TAG}" \
+    # Always install pytorch3d pre-built wheel matching the torch+cuda combo.
+    # e.g. TORCH_VERSION=2.6.0, CUDA_TAG=cu124  →  pytorch3d==0.7.8+pt2.6.0cu124
+    P3D_TORCH_TAG="pt${TORCH_VERSION}${CUDA_TAG}"
+    echo "--- pip install pytorch3d==0.7.8+${P3D_TORCH_TAG} ---"
+    pip install "pytorch3d==0.7.8+${P3D_TORCH_TAG}" \
         --extra-index-url https://miropsota.github.io/torch_packages_builder
+    pip install diffusers transformers accelerate
     pip install git+https://github.com/skoch9/meshplot.git
     pip install pythreejs
 fi

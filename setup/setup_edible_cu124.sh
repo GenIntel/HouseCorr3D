@@ -11,9 +11,12 @@ export LD_LIBRARY_PATH=${CUDA_HOME}/lib64:${LD_LIBRARY_PATH} # nvcc requires thi
 export CPATH=$CPATH:${CUDA_HOME}/targets/x86_64-linux/include # pycuda requires this
 export LIBRARY_PATH=$LIBRARY_PATH:${CUDA_HOME}/targets/x86_64-linux/lib # pycuda requires this
 
+# e.g. /usr/local/cuda-12.4  →  cu124
+CUDA_TAG="cu$(basename "${CUDA_HOME}" | sed 's/cuda-//;s/\.//')"
+
 sudo apt-get install -y libegl1-mesa-dev
 
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+pip install torch torchvision --index-url "https://download.pytorch.org/whl/${CUDA_TAG}"
 CUDA_HOME="$CUDA_HOME" pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
 
 pip install -e third_party/od3d-basic --no-build-isolation
@@ -23,7 +26,7 @@ pip install -e .
 
 # for diff3f
 # pip install diffusers transformers accelerate
-# pip install pytorch3d==0.7.8+pt2.6.0cu124 --extra-index-url https://miropsota.github.io/torch_packages_builder
+# pip install "pytorch3d==0.7.8+pt2.6.0${CUDA_TAG}" --extra-index-url https://miropsota.github.io/torch_packages_builder
 # pip install git+https://github.com/skoch9/meshplot.git
 # pip install pythreejs
 
