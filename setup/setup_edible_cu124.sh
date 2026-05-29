@@ -21,6 +21,12 @@ pip install -e .
 
 
 
+# for diff3f
+# pip install diffusers transformers accelerate
+# pip install pytorch3d==0.7.8+pt2.6.0cu124 --extra-index-url https://miropsota.github.io/torch_packages_builder
+# pip install git+https://github.com/skoch9/meshplot.git
+# pip install pythreejs
+
 
 pip install pyrender2
 pip install xatlas

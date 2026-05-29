@@ -7,6 +7,7 @@ dataset:
   path_preprocess: /data/lmbraid19/sommerl/datasets/Omni6DPose_Preprocess
   item_type: object_pair
   mesh_type: "mc16_vuni4_r256_fdinov2s"
+  
   filter_has_kpts: true
   categories:       # null = all categories; list strings to restrict, e.g.:
     - hair_dryer

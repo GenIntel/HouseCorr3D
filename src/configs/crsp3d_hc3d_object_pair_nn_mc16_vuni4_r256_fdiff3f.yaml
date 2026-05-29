@@ -1,0 +1,25 @@
+task:
+  class_name: Crsp3DNNTask
+
+dataset:
+  class_name: HouseCorr3D
+  path_raw: /data/lmbraid19/sommerl/datasets/Omni6DPose
+  path_preprocess: /data/lmbraid19/sommerl/datasets/Omni6DPose_Preprocess
+  item_type: object_pair
+  mesh_type: "mc16_vuni4_r256_fdiff3f"
+
+  filter_has_kpts: true
+  categories:       # null = all categories; list strings to restrict, e.g.:
+    - hair_dryer
+    # - mug
+  object_modalities:
+    - mesh
+    - obj_ncds0c_tform4x4_obj
+    - obj_kpts3d
+    - category
+    - verts3d
+    - verts3d_feats
+  max_samples: 1000
+
+eval:
+  batch_size: 4
