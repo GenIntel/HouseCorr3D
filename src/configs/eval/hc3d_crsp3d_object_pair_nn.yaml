@@ -1,0 +1,19 @@
+defaults: 
+  - platform: slurm
+  - dataset: hc3d 
+
+task:
+  class_name: Crsp3DNNTask
+
+eval:
+  batch_size: 4
+
+dataset:
+  class_name: HouseCorr3D
+  item_type: object_pair
+  mesh_type: "mc16_vuni100_r256_fdiff3f"
+
+  filter_has_kpts: true
+  categories:       # null = all categories; list strings to restrict, e.g.:
+    - hair_dryer
+    # - mug
