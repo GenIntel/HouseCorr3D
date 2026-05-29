@@ -63,6 +63,9 @@ echo "--- activate ${VENV_PATH} ---"
 # shellcheck source=/dev/null
 source "${VENV_PATH}/bin/activate"
 
+echo "--- pip bootstrap ---"
+pip install --upgrade pip setuptools wheel
+
 echo "--- pip install od3d-basic ---"
 pip install -e third_party/od3d-basic --no-build-isolation
 
