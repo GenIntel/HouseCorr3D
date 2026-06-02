@@ -18,6 +18,8 @@ dataset:
   mesh_type: "mc16_vuni100_r256_fdiff3f"
 
   filter_has_kpts: true
+  filter_is_real: false
+  
   categories:       # null = all categories; list strings to restrict, e.g.:
     - hair_dryer
     # - mug
