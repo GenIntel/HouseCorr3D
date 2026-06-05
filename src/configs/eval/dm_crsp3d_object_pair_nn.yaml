@@ -1,0 +1,37 @@
+defaults:
+  - platform: default
+  - dataset: dm
+
+task:
+  class_name: Crsp3DNNTask
+
+eval:
+  batch_size: 4
+  qualit_log_batches: 8   # log qualitative images for this many batches
+
+wandb:
+  project: hc3d_eval
+
+dataset:
+  class_name: DenseMatcher
+  item_type: object_pair
+  mesh_type: "mc16_vuni100_r256_fdiff3f"
+
+  subsets: 
+  - test
+
+  #categories:       # null = all categories; list strings to restrict, e.g.:
+  #  - animals
+  #  # - mug
+  
+  filter_has_kpts: false
+  filter_is_real: false
+
+  object_modalities:
+    - mesh
+    - obj_ncds0c_tform4x4_obj
+    - obj_kpts3d
+    - obj_verts_part_id
+    - category
+    - verts3d
+    - verts3d_feats
