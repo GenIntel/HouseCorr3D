@@ -43,12 +43,20 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 CUDA_HOME=/usr/local/cuda-12.4 pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
 ```
 
-## Usage
+## Datasets
+
+See **[DATASETS.md](DATASETS.md)** for full documentation on all supported datasets,
+including download instructions, annotation formats, config knobs, and Python API examples.
+
+Quick-start for each dataset:
 
 ```bash
-od3d_dataset fetch     --config configs/housecorr3d_object.yaml
-od3d_dataset index     --config configs/housecorr3d_object.yaml
-od3d_dataset visualize --config configs/housecorr3d_object.yaml --render
-od3d_dataset visualize --config configs/housecorr3d_object.yaml --render-frames 6
-od3d_dataset visualize --config configs/housecorr3d_object.yaml --render-frames 6 --renderer nvdiffrast
+# HouseCorr3D
+o3x dataset fetch -d hc3d && o3x dataset index -d hc3d && o3x dataset viz -d hc3d
+
+# DenseMatcher
+o3x dataset fetch -d dm && o3x dataset index -d dm && o3x dataset viz -d dm
+
+# OpenTT (Extended OpenTTGames — table tennis events)
+o3x dataset fetch -d opentt && o3x dataset index -d opentt && o3x dataset viz -d opentt
 ```

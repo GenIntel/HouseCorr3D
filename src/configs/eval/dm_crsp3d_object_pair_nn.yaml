@@ -20,8 +20,8 @@ dataset:
   subsets: 
   - test
 
-  #categories:       # null = all categories; list strings to restrict, e.g.:
-  #  - animals
+  categories:       # null = all categories; list strings to restrict, e.g.:
+    - animals
   #  # - mug
   
   filter_has_kpts: false
@@ -35,3 +35,5 @@ dataset:
     - category
     - verts3d
     - verts3d_feats
+
+  
