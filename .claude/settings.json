@@ -32,7 +32,10 @@
       "Bash(git add *)",
       "Bash(mv /home/sommerl/PycharmProjects/housecorr3d/.git/modules/third_party/od3d-basic /home/sommerl/PycharmProjects/housecorr3d/.git/modules/third_party/o3b)",
       "Bash(git config *)",
-      "Bash(git -C /home/sommerl/PycharmProjects/housecorr3d/third_party/o3b remote -v)"
+      "Bash(git -C /home/sommerl/PycharmProjects/housecorr3d/third_party/o3b remote -v)",
+      "Bash(xargs sed -i 's/od3d_basic/o3b/g')",
+      "Bash(python -c \"import o3b.cli; print\\('ok'\\)\")",
+      "Bash(python -c \"from o3b.cli import _run_bench_run; print\\('ok'\\)\")"
     ]
   }
 }

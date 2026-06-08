@@ -16,7 +16,7 @@ def run_cfg(
         ablation:  Path to a single ablation YAML (relative to repo root), or None for baseline.
         platform:  Platform name override; None inherits from the benchmark's defaults.
     """
-    from od3d_basic.cli import _run_bench_run, _resolve_bench_config
+    from o3b.cli import _run_bench_run, _resolve_bench_config
 
     bench_path = _resolve_bench_config(benchmark)
 

@@ -26,11 +26,11 @@ def _run_eval(args) -> None:
     import torch
     from torch.utils.data import DataLoader
 
-    from od3d_basic.dataset.dataset import (
+    from o3b.dataset.dataset import (
         DatasetConfig, build_dataset, ItemType, BatchType,
     )
-    from od3d_basic.task.task import build_task
-    from od3d_basic.data.datatypes.object import collate_object_pairs
+    from o3b.task.task import build_task
+    from o3b.data.datatypes.object import collate_object_pairs
 
     # ── load config ───────────────────────────────────────────────────────────
     config_path = args.config

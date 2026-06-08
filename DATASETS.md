@@ -167,7 +167,7 @@ nearest stored scoreboard result within 45 frames of the clip frame.
 Multiple `Scene` instances can be batched with `collate_scenes()`:
 
 ```python
-from od3d_basic.data.datatypes import collate_scenes
+from o3b.data.datatypes import collate_scenes
 batch = collate_scenes([scene_a, scene_b])
 # batch.rgbs         (B, T_max, H, W, 3)
 # batch.rgbs_mask    (B, T_max)  bool — True for valid (non-padded) frames
@@ -255,7 +255,7 @@ o3b dataset preprocess -d opentt --db /tmp/scores.db
 
 ```python
 import sqlite3
-from od3d_basic.dataset.opentt import OpenTT
+from o3b.dataset.opentt import OpenTT
 
 OpenTT.preprocess(cfg, frame_stride=30, batch_size=4)
 
@@ -273,9 +273,9 @@ con.close()
 
 ```python
 from pathlib import Path
-from od3d_basic.dataset.dataset import DatasetConfig, build_dataset
-from od3d_basic.dataset.opentt import OpenTT
-from od3d_basic.data.datatypes import collate_scenes
+from o3b.dataset.dataset import DatasetConfig, build_dataset
+from o3b.dataset.opentt import OpenTT
+from o3b.data.datatypes import collate_scenes
 
 cfg = DatasetConfig(
     class_name  = "OpenTT",
