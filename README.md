@@ -52,11 +52,11 @@ Quick-start for each dataset:
 
 ```bash
 # HouseCorr3D
-o3x dataset fetch -d hc3d && o3x dataset index -d hc3d && o3x dataset viz -d hc3d
+o3b dataset fetch -d hc3d && o3b dataset index -d hc3d && o3b dataset viz -d hc3d
 
 # DenseMatcher
-o3x dataset fetch -d dm && o3x dataset index -d dm && o3x dataset viz -d dm
+o3b dataset fetch -d dm && o3b dataset index -d dm && o3b dataset viz -d dm
 
 # OpenTT (Extended OpenTTGames — table tennis events)
-o3x dataset fetch -d opentt && o3x dataset index -d opentt && o3x dataset viz -d opentt
+o3b dataset fetch -d opentt && o3b dataset index -d opentt && o3b dataset viz -d opentt
 ```

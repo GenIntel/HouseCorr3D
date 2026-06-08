@@ -27,7 +27,12 @@
       "Bash(venv/bin/python -m od3d_basic.cli dataset preprocess --help)",
       "Bash(venv/bin/python)",
       "Bash(venv/bin/python -c ' *)",
-      "Bash(python -c \"import ast; ast.parse\\(open\\('third_party/od3d-basic/src/od3d_basic/data/datatypes/scene.py'\\).read\\(\\)\\); print\\('OK'\\)\")"
+      "Bash(python -c \"import ast; ast.parse\\(open\\('third_party/od3d-basic/src/od3d_basic/data/datatypes/scene.py'\\).read\\(\\)\\); print\\('OK'\\)\")",
+      "Bash(git mv *)",
+      "Bash(git add *)",
+      "Bash(mv /home/sommerl/PycharmProjects/housecorr3d/.git/modules/third_party/od3d-basic /home/sommerl/PycharmProjects/housecorr3d/.git/modules/third_party/o3b)",
+      "Bash(git config *)",
+      "Bash(git -C /home/sommerl/PycharmProjects/housecorr3d/third_party/o3b remote -v)"
     ]
   }
 }

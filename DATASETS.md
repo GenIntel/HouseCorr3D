@@ -3,13 +3,13 @@
 All datasets share the same CLI surface:
 
 ```bash
-o3x dataset fetch -d <config>           # download raw data
-o3x dataset index -d <config>           # build index / manifest
-o3x dataset viz   -d <config>           # visualise samples
+o3b dataset fetch -d <config>           # download raw data
+o3b dataset index -d <config>           # build index / manifest
+o3b dataset viz   -d <config>           # visualise samples
 ```
 
 A *config* is either a short name resolved from
-`third_party/od3d-basic/src/configs/dataset/` (e.g. `opentt`) or a full path
+`third_party/o3b/src/configs/dataset/` (e.g. `opentt`) or a full path
 to a YAML file.  Add `--platform slurm` (or any other platform name) to have
 the platform's `path_datasets_raw` / `path_datasets_preprocess` variables
 override the paths in the config before it is loaded.
@@ -35,12 +35,12 @@ override the paths in the config before it is loaded.
 ### CLI
 
 ```bash
-o3x dataset fetch -d hc3d
-o3x dataset index -d hc3d
-o3x dataset viz   -d hc3d --limit 20
-o3x dataset viz   -d hc3d --render                   # interactive viser viewer
-o3x dataset viz   -d hc3d --render-frames 6          # render 6 viewpoints (pyrender)
-o3x dataset viz   -d hc3d --render-frames 6 --renderer nvdiffrast
+o3b dataset fetch -d hc3d
+o3b dataset index -d hc3d
+o3b dataset viz   -d hc3d --limit 20
+o3b dataset viz   -d hc3d --render                   # interactive viser viewer
+o3b dataset viz   -d hc3d --render-frames 6          # render 6 viewpoints (pyrender)
+o3b dataset viz   -d hc3d --render-frames 6 --renderer nvdiffrast
 ```
 
 ---
@@ -64,9 +64,9 @@ o3x dataset viz   -d hc3d --render-frames 6 --renderer nvdiffrast
 ### CLI
 
 ```bash
-o3x dataset fetch -d dm
-o3x dataset index -d dm
-o3x dataset viz   -d dm --limit 20
+o3b dataset fetch -d dm
+o3b dataset index -d dm
+o3b dataset viz   -d dm --limit 20
 ```
 
 ---
@@ -161,7 +161,7 @@ class Scene:
 ```
 
 `scoreboards` is populated automatically when `{path_preprocess}/scoreboards.db`
-exists (written by `o3x dataset preprocess -d opentt`).  Each entry holds the
+exists (written by `o3b dataset preprocess -d opentt`).  Each entry holds the
 nearest stored scoreboard result within 45 frames of the clip frame.
 
 Multiple `Scene` instances can be batched with `collate_scenes()`:
@@ -191,20 +191,20 @@ At 120 fps with `frame_stride: 4` each clip spans `scene_length × 4 / 120 ≈ 0
 
 ```bash
 # Download annotations (~KB) and videos (~several GB total)
-o3x dataset fetch -d opentt
+o3b dataset fetch -d opentt
 
 # Scan videos, print clip statistics, write manifest.json
-o3x dataset index -d opentt
+o3b dataset index -d opentt
 
 # Show 4 clip strips in matplotlib (frames left→right, event label as title,
 # gold scoreboard bbox + score text overlaid when preprocess DB is available)
-o3x dataset viz -d opentt --limit 4
+o3b dataset viz -d opentt --limit 4
 
 # Restrict to a single video
-o3x dataset viz -d opentt --limit 4 --object-id game_1
+o3b dataset viz -d opentt --limit 4 --object-id game_1
 
 # Print strip tensor shape + events alongside each window
-o3x dataset viz -d opentt --limit 4 --debug
+o3b dataset viz -d opentt --limit 4 --debug
 ```
 
 ### Preprocess — scoreboard detection
@@ -215,19 +215,19 @@ SQLite database.  The run is fully resumable: already-stored frames are skipped.
 
 ```bash
 # Run on all train videos (default: every 30th frame ≈ 4 fps at 120 fps)
-o3x dataset preprocess -d opentt
+o3b dataset preprocess -d opentt
 
 # Run on a single video only
-o3x dataset preprocess -d opentt --video game_1
+o3b dataset preprocess -d opentt --video game_1
 
 # Use a smaller or larger Qwen3.5 variant
-o3x dataset preprocess -d opentt --model Qwen/Qwen3.5-0.8B   # smallest
-o3x dataset preprocess -d opentt --model Qwen/Qwen3.5-2B
-o3x dataset preprocess -d opentt --model Qwen/Qwen3.5-4B     # default
-o3x dataset preprocess -d opentt --frame-stride 60 --batch-size 8
+o3b dataset preprocess -d opentt --model Qwen/Qwen3.5-0.8B   # smallest
+o3b dataset preprocess -d opentt --model Qwen/Qwen3.5-2B
+o3b dataset preprocess -d opentt --model Qwen/Qwen3.5-4B     # default
+o3b dataset preprocess -d opentt --frame-stride 60 --batch-size 8
 
 # Write the database to a custom location
-o3x dataset preprocess -d opentt --db /tmp/scores.db
+o3b dataset preprocess -d opentt --db /tmp/scores.db
 ```
 
 **Flags**
