@@ -1,5 +1,7 @@
 venv/
 .gs.txt
+checkpoints/
+uncond_text.pt
 *.egg-info/
 *.egg
 __pycache__/
