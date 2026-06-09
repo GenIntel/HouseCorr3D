@@ -36,7 +36,20 @@
       "Bash(xargs sed -i 's/od3d_basic/o3b/g')",
       "Bash(python -c \"import o3b.cli; print\\('ok'\\)\")",
       "Bash(python -c \"from o3b.cli import _run_bench_run; print\\('ok'\\)\")",
-      "Bash(python -c \"from o3b.dataset.opentt.dataset import OpenTT; print\\('OK'\\)\")"
+      "Bash(python -c \"from o3b.dataset.opentt.dataset import OpenTT; print\\('OK'\\)\")",
+      "Bash(xargs ls)",
+      "Bash(ls /data/lmbraid19/sommerl/datasets/Omni6DPose/ 2>/dev/null | head -10 && echo \"---\" && ls /data/lmbraid19/sommerl/datasets/Omni6DPose/SOPE/ 2>/dev/null | head -5 && echo \"---\" && ls /data/lmbraid19/sommerl/datasets/Omni6DPose/ROPE/ 2>/dev/null | head -5)",
+      "Read(//data/lmbraid21/jesslen/Omni6DPose/**)",
+      "Read(//data/lmbraid21/jesslen/Omni6DPose/SOPE/**)",
+      "Read(//data/lmbraid21/jesslen/Omni6DPose/ROPE/**)",
+      "Read(//data/lmbraid19/sommerl/datasets/Omni6DPose/SOPE/00/train/**)",
+      "Bash(xargs -I{} ls /data/lmbraid19/sommerl/datasets/Omni6DPose/SOPE/00/train/book/{})",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\({k:\\(list\\(v.keys\\(\\)\\) if isinstance\\(v,dict\\) else v\\) for k,v in d.items\\(\\)}, indent=2\\)\\)\")",
+      "Bash(python3 -m o3b dataset index -d hc3d_frame)",
+      "Bash(ls -lh /data/lmbraid19/sommerl/datasets/Omni6DPose_Preprocess/frames.db 2>/dev/null && echo \"exists\" || echo \"not found\")",
+      "Read(//data/lmbraid19/sommerl/datasets/Omni6DPose_Preprocess/**)",
+      "Bash(python -m o3b dataset index -d hc3d_frame_object --remove)",
+      "Bash(PYTHONPATH=src python -c ' *)"
     ]
   }
 }

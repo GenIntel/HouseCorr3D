@@ -12,6 +12,8 @@ dependencies = [
     "omegaconf",
 ]
 
+[project.scripts]
+hc3d = "housecorr3dv2.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]

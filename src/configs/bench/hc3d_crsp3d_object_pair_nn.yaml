@@ -2,12 +2,15 @@ defaults:
   - platform: default
   - dataset: hc3d
 
+method:
+  class_name: DefaultMethod
+
 task:
   class_name: Crsp3DNNTask
 
-eval:
+bench:
+  class_name: ObjectPairBench
   batch_size: 4
-  qualit_log_batches: 8   # log qualitative images for this many batches
 
 wandb:
   project: hc3d_eval
@@ -19,7 +22,7 @@ dataset:
 
   filter_has_kpts: true
   filter_is_real: false
-  
+
   categories:       # null = all categories; list strings to restrict, e.g.:
     - hair_dryer
     # - mug
@@ -32,7 +35,7 @@ dataset:
     - verts3d
     - verts3d_feats
 
-  obj_tform4x4:  
+  obj_tform4x4:
   - [ 0.00000,  0.00000,  1.00000,  0.00000]
   - [ 0.00000,  1.00000,  0.00000,  0.00000]
   - [-1.00000, -0.00000, -0.00000,  0.00000]

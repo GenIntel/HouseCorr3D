@@ -2,12 +2,15 @@ defaults:
   - platform: default
   - dataset: dm
 
+method:
+  class_name: DefaultMethod
+
 task:
   class_name: Crsp3DNNTask
 
-eval:
+bench:
+  class_name: ObjectPairBench
   batch_size: 4
-  qualit_log_batches: 8   # log qualitative images for this many batches
 
 wandb:
   project: hc3d_eval
@@ -17,13 +20,13 @@ dataset:
   item_type: object_pair
   mesh_type: "mc16_vuni100_r256_fdiff3f"
 
-  subsets: 
+  subsets:
   - test
 
   categories:       # null = all categories; list strings to restrict, e.g.:
     - animals
   #  # - mug
-  
+
   filter_has_kpts: false
   filter_is_real: false
 
@@ -35,5 +38,3 @@ dataset:
     - category
     - verts3d
     - verts3d_feats
-
-  
