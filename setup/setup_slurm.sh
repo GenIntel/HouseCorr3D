@@ -97,4 +97,18 @@ if [ "${INSTALL_DIFF3F}" = "true" ] || [ "${INSTALL_DIFF3F}" = "True" ]; then
     pip install pythreejs
 fi
 
+
+if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True" ]; then
+# Required packages (install from the bundled third_party sources):
+  pip install --no-cache-dir xformers  # not required
+  pip install --no-cache-dir robust-laplacian
+  pip install --no-cache-dir potpourri3d
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/featup
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/dift
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/ODISE
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/Mask2Former # export CUDA_HOME="/usr/local/cuda-12.4" & 
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/stablediffusion
+  # pip install --no-build-isolation --no-cache-dir 'git+https://github.com/facebookresearch/detectron2.git'
+fi
+
 echo "=== setup complete ==="
