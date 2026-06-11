@@ -11,9 +11,12 @@ REPO_NAME="${REPO_NAME:-$(basename "${REPO_URL}" .git)}"   # e.g. HouseCorr3Dv2
 BRANCH="${BRANCH:-main}"
 PULL="${PULL:-true}"
 PULL_SUBMODULES="${PULL_SUBMODULES:-true}"
+SKIP_SUBMODULES="${SKIP_SUBMODULES:-}"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.10}"
 TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
+INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
 
 export CUDA_HOME="${PATH_CUDA}"
 export PATH="${CUDA_HOME}/bin:${PATH}"
@@ -54,8 +57,24 @@ fi
 
 if [ "${PULL_SUBMODULES}" = "true" ] || [ "${PULL_SUBMODULES}" = "True" ]; then
     echo "--- git submodule update ---"
+    if [ -n "${GITHUB_TOKEN}" ]; then
+        git config --global url."https://${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
+    fi
     git submodule sync --recursive
-    git submodule update --init --recursive
+    if [ -z "${SKIP_SUBMODULES}" ]; then
+        git submodule update --init --recursive
+    else
+        git submodule init
+        for sub in $(git submodule status | awk '{print $2}'); do
+            _skip=false
+            for s in ${SKIP_SUBMODULES}; do
+                [ "$sub" = "$s" ] && _skip=true && break
+            done
+            if [ "$_skip" = "false" ]; then
+                git submodule update --init --recursive -- "$sub"
+            fi
+        done
+    fi
 fi
 
 if [ ! -d "${VENV_PATH}" ]; then
