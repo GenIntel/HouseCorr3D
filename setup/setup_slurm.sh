@@ -118,23 +118,20 @@ fi
 
 
 if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True" ]; then
-  # torch bundles its own libnccl.so.2; prepend it so setup.py `import torch` doesn't
-  # hit the older system NCCL and fail with "undefined symbol: ncclCommResume"
-  #TORCH_LIB="${VENV_PATH}/lib/python${PYTHON_VERSION}/site-packages/torch/lib"
-  #export LD_LIBRARY_PATH="${TORCH_LIB}:${LD_LIBRARY_PATH:-}"
-
-# Required packages (install from the bundled third_party sources):
-  # cv2 / detectron2 use numpy.core.multiarray which was removed in NumPy 2.0
-  #pip install "numpy<2.0"
   # pip install --no-cache-dir xformers  # requires torch 2.10 not required
   pip install --no-cache-dir robust-laplacian
   pip install --no-cache-dir potpourri3d
+  pip install diffusers[torch]==0.27.2
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/Mask2Former # export CUDA_HOME="/usr/local/cuda-12.4" & 
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/ODISE
+  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/stablediffusion
   pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/featup
   pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/dift
-  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/ODISE
-  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/Mask2Former # export CUDA_HOME="/usr/local/cuda-12.4" & 
-  pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/stablediffusion
-  # pip install --no-build-isolation --no-cache-dir 'git+https://github.com/facebookresearch/detectron2.git'
+  pip install "numpy<2.0" # ==1.24.1       # < 2.0: numpy.core.multiarray removed in NumPy 2
+  pip install "Pillow<10.0.0"    # Image.LINEAR removed in Pillow 10
+  pip install setuptools==81.0.0
+  pip install pytorch-lightning==1.9.5 kornia==0.7.2 pillow==9.3.0 transformers==4.27.0 matplotlib==3.9.3
+  pip install huggingface-hub==0.25.2
 fi
 
 echo "=== setup complete ==="
