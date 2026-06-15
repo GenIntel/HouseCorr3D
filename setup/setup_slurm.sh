@@ -118,8 +118,13 @@ fi
 
 
 if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True" ]; then
+  # torch bundles its own libnccl.so.2; prepend it so setup.py `import torch` doesn't
+  # hit the older system NCCL and fail with "undefined symbol: ncclCommResume"
+  #TORCH_LIB="${VENV_PATH}/lib/python${PYTHON_VERSION}/site-packages/torch/lib"
+  #export LD_LIBRARY_PATH="${TORCH_LIB}:${LD_LIBRARY_PATH:-}"
+
 # Required packages (install from the bundled third_party sources):
-  pip install --no-cache-dir xformers  # not required
+  # pip install --no-cache-dir xformers  # requires torch 2.10 not required
   pip install --no-cache-dir robust-laplacian
   pip install --no-cache-dir potpourri3d
   pip install --no-build-isolation --no-cache-dir ./third_party/o3b/src/o3b/model/densematcher/third_party/featup
