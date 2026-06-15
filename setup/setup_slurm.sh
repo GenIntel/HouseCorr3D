@@ -17,6 +17,7 @@ PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
 INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
+DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
 export CUDA_HOME="${PATH_CUDA}"
 export PATH="${CUDA_HOME}/bin:${PATH}"
@@ -31,7 +32,7 @@ REPO_PATH="${PATH_WS}/${REPO_NAME}"
 CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
 PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
 TORCH_TAG="torch$(echo "${TORCH_VERSION}" | cut -d. -f1,2 | sed 's/\.//')"
-VENV_PATH="${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}"
+VENV_PATH="${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}"
 
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
