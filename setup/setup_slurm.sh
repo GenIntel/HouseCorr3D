@@ -13,7 +13,7 @@ PULL="${PULL:-true}"
 PULL_SUBMODULES="${PULL_SUBMODULES:-true}"
 SKIP_SUBMODULES="${SKIP_SUBMODULES:-}"
 GITHUB_TOKEN="${GITHUB_TOKEN:-}"
-PYTHON_VERSION="${PYTHON_VERSION:-3.10}"
+PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
 INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
@@ -124,6 +124,8 @@ if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True
   #export LD_LIBRARY_PATH="${TORCH_LIB}:${LD_LIBRARY_PATH:-}"
 
 # Required packages (install from the bundled third_party sources):
+  # cv2 / detectron2 use numpy.core.multiarray which was removed in NumPy 2.0
+  #pip install "numpy<2.0"
   # pip install --no-cache-dir xformers  # requires torch 2.10 not required
   pip install --no-cache-dir robust-laplacian
   pip install --no-cache-dir potpourri3d
