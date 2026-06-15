@@ -34,6 +34,11 @@ PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
 TORCH_TAG="torch$(echo "${TORCH_VERSION}" | cut -d. -f1,2 | sed 's/\.//')"
 VENV_PATH="${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}"
 
+LOCK_FILE="${PATH_WS}/setup_slurm.lock"
+exec 200>"${LOCK_FILE}"
+echo "--- acquiring setup lock (${LOCK_FILE}) ---"
+flock -x 200   # blocks until no other setup_slurm.sh holds the lock
+
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
 echo "  branch: ${BRANCH}"
