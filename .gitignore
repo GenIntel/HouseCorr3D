@@ -1,6 +1,7 @@
 venv/
 venv*/
 wandb/
+tables/
 .gs.txt
 checkpoints/
 uncond_text.pt
