@@ -120,6 +120,11 @@ if [ "${INSTALL_DIFF3F}" = "true" ] || [ "${INSTALL_DIFF3F}" = "True" ]; then
     pip install diffusers transformers accelerate
     pip install git+https://github.com/skoch9/meshplot.git
     pip install pythreejs
+    # Recompile gdist from source against the final numpy in this venv.
+    # Binary wheels are pinned to the numpy ABI at build time; optional deps
+    # (pytorch3d, diffusers, …) can silently shift numpy afterwards, causing
+    # "numpy.dtype size changed, may indicate binary incompatibility".
+    pip install --no-binary gdist gdist --force-reinstall --no-cache-dir
 fi
 
 
