@@ -2,6 +2,11 @@ defaults:
   - platform: default
   - dataset: hc3d
 
+platform:
+  deps:
+    - diff3f     # available: densematcher, diff3f
+    #                   # creates venv_py310_cu124_torch26_densematcher and installs deps there
+
 method:
   class_name: DefaultMethod
 
