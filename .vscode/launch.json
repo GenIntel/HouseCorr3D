@@ -28,6 +28,18 @@
                 "--renderer", "pyrender"
             ],
             "console": "integratedTerminal"
+        },
+        {
+            "name": "o3b dataset viz hc3d_object",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "o3b.cli",
+            "args": [
+                "dataset", "viz",
+                "-d", "hc3d_object"
+            ],
+            "console": "integratedTerminal",
+            "python": "${workspaceFolder}/venv/bin/python3"
         }
     ]
 }
