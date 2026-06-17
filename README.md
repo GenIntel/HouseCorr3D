@@ -18,45 +18,48 @@ git submodule update --init --recursive
 Install all packages in editable mode:
 
 ```bash
-bash setup/setup_edible_cu124.sh
-```
-
-`CUDA_HOME` defaults to `/usr/local/cuda-12.4`; override with:
-
-```bash
-CUDA_HOME=/usr/local/cuda-12.6 bash setup/setup_edible_cu124.sh
-```
-
-### Optional renderers
-
-`--render` (interactive viser viewer) requires no extra steps.
-
-`--render-frames` requires one of the following:
-
-```bash
-# pyrender (default, no CUDA required)
-pip install pyrender2
-
-# nvdiffrast — requires PyTorch built for CUDA 12.4 and EGL for headless rendering
-sudo apt-get install -y libegl1-mesa-dev
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-CUDA_HOME=/usr/local/cuda-12.4 pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
+bash setup/setup_slurm.sh
 ```
 
 ## Datasets
 
-See **[DATASETS.md](DATASETS.md)** for full documentation on all supported datasets,
-including download instructions, annotation formats, config knobs, and Python API examples.
-
-Quick-start for each dataset:
+### Fetch (or place manually in your dataset path)
 
 ```bash
-# HouseCorr3D
-o3b dataset fetch -d hc3d && o3b dataset index -d hc3d && o3b dataset viz -d hc3d
+o3b dataset fetch -d hc3d_object
+o3b dataset fetch -d dm_object
+```
 
-# DenseMatcher
-o3b dataset fetch -d dm && o3b dataset index -d dm && o3b dataset viz -d dm
+### Index
 
-# OpenTT (Extended OpenTTGames — table tennis events)
-o3b dataset fetch -d opentt && o3b dataset index -d opentt && o3b dataset viz -d opentt
+```bash
+o3b dataset index -d hc3d_object
+o3b dataset index -d hc3d_object_pair
+
+o3b dataset index -d opentt
+```
+
+### Visualize
+
+```bash
+o3b dataset viz -d hc3d_object
+o3b dataset viz -d hc3d_object_pair
+o3b dataset viz -d hc3d_object --render
+
+o3b dataset viz -d opentt
+o3b dataset viz -d opentt --frames-per-scene 4
+```
+
+## Benchmark
+
+### Run locally
+
+```bash
+o3b bench run -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+```
+
+### Run on Slurm
+
+```bash
+o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 ```
