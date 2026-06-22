@@ -1,0 +1,136 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Setup
+
+Clone with submodules (o3b and od3d live under `third_party/`):
+
+```bash
+git clone --recurse-submodules git@github.com:GenIntel/housecorr3d.git
+# or, after cloning without submodules:
+git submodule update --init --recursive
+```
+
+Install both packages in editable mode (the virtual env is in `venv/`):
+
+```bash
+source venv/bin/activate
+pip install -e third_party/o3b
+pip install -e .
+```
+
+Optional renderer back-ends:
+```bash
+pip install pyrender2          # software renderer (default)
+pip install git+https://github.com/NVlabs/nvdiffrast.git  # GPU renderer
+```
+
+## Commands
+
+### o3b dataset CLI (primary workflow)
+
+```bash
+# Download raw data
+o3b dataset fetch -d hc3d_object
+o3b dataset fetch -d dm_object
+
+# Build SQLite index from on-disk data
+o3b dataset index -d hc3d_object
+o3b dataset index -d hc3d_object_pair
+o3b dataset index -d hc3d_frame_object  # builds frames.db
+
+# Visualise
+o3b dataset viz -d hc3d_object             # viser 3-D browser
+o3b dataset viz -d hc3d_object --render    # pyrender strip (matplotlib)
+o3b dataset viz -d hc3d_frame_object       # 2-D overlay browser (matplotlib)
+
+# Axis-convention helper
+o3b dataset tform -d hc3d_object
+```
+
+### Benchmark CLI
+
+```bash
+o3b bench run  -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+```
+
+### Tests
+
+```bash
+pytest tests/
+pytest tests/test_densematcher_features.py  # single test file
+```
+
+## Architecture
+
+### Two packages
+
+| Package | Location | Entry point |
+|---------|----------|-------------|
+| `o3b`   | `third_party/o3b/src/o3b/` | `o3b` CLI |
+| `housecorr3dv2` | `src/housecorr3dv2/` | `hc3d` CLI |
+
+`housecorr3dv2` adds HouseCorr3D-specific benchmarks (`bench/`) on top of `o3b`. Almost all active development happens inside `third_party/o3b/`.
+
+### o3b structure
+
+```
+third_party/o3b/src/o3b/
+  dataset/                  # dataset loading & CLI
+    dataset.py              # ConfigurableDataset base, @register_dataset, DatasetConfig
+    cli.py                  # `o3b dataset` sub-commands
+    housecorr3d/
+      dataset.py            # HouseCorr3D  (Object / ObjectPair items, mesh-based)
+      frame_dataset.py      # HouseCorr3DFrame (FrameObject items, RGB+depth+pose)
+      _frame_utils.py       # cam_intr / cam_tform helpers for Omni6DPose JSON
+  data/
+    datatypes/
+      object.py             # Object, ObjectPair dataclasses + viz(server=)
+      frame_object.py       # FrameObject dataclass + viz(show=) 2-D overlay
+      mesh.py               # Mesh dataclass (verts, faces, texture, vert_colors, …)
+    viz.py                  # visualize_dataset(), render_mesh_from_viewpoints(), viser helpers
+  cv/                       # geometry, rendering, feature utilities
+  configs/dataset/          # YAML configs (resolved by DatasetConfig.from_yaml)
+  configs/platform/         # path_datasets_raw / path_datasets_preprocess overrides
+```
+
+### Dataset item types
+
+`DatasetConfig.item_type` drives what `__getitem__` returns:
+
+| `item_type` | Python type | Typical dataset |
+|-------------|-------------|-----------------|
+| `object`    | `Object`    | `HouseCorr3D` |
+| `object_pair` | `ObjectPair` | `HouseCorr3D` (pairs) |
+| `frame_object` | `FrameObject` | `HouseCorr3DFrame` |
+| `scene_object` | `SceneObject` | `HouseCorr3D` |
+
+### Visualization paths
+
+**`Object.viz(server=None)`** — calls `render_modalities()` then shows a strip via matplotlib.  
+**`Object.viz(server=viser_server)`** — adds mesh / point cloud / keypoint spheres to the viser scene; returns a list of handles.
+
+**`FrameObject.viz(show=True)`** — 2-D matplotlib overlay (rgb, fo_mask, depth, cam_bbox2d, cam_bbox3d, obj_kpts3d projected).
+
+**`visualize_dataset(dataset, render=False)`** in `data/viz.py`:
+- `render=False` — opens a viser server, calls `item.viz(server=server)` for each item.
+- `render=True` — renders N viewpoints via pyrender / nvdiffrast, shows via matplotlib `RadioButtons`.
+
+### Dataset config resolution
+
+`o3b dataset viz -d hc3d_frame_object` resolves `hc3d_frame_object` → `configs/dataset/hc3d_frame_object.yaml`.  
+That YAML extends `hc3d.yaml` (Hydra `defaults`) for shared path configuration. The `class_name` field maps to a `@register_dataset`-decorated class.  
+`--platform <name>` injects `path_datasets_raw` / `path_datasets_preprocess` from `configs/platform/<name>.yaml`.
+
+### HouseCorr3DFrame index
+
+Stored in `<path_preprocess>/frames.db` (SQLite). Each row is one object instance visible in one scene frame. Raw data lives in `ROPE/` (real, test split) and `SOPE/` (synthetic, train+test). The index is built by `o3b dataset index -d hc3d_frame_object`.
+
+### Coordinate conventions
+
+- Camera model: **OpenGL** (+Y up, +X right, **-Z forward**; depth positive = objects in front).
+- `cam_tform4x4_obj`: SE(3) from object space to camera space.
+- `obj_ncds0c_tform4x4_obj`: NOCS-0c normalisation transform (scale + center shift).
+- Viser expects world-space positions; `obj_tform_cam = inv(cam_tform4x4_obj)`.
