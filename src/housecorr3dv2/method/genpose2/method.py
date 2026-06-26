@@ -29,7 +29,7 @@ class GenPose2Method(Method):
 
         model_keys = ("score_model_fname", "energy_model_fname", "scale_model_fname",
                       "img_size", "n_pts", "depth_max", "depth_normalize",
-                      "tracking", "tracking_T0")
+                      "tracking", "tracking_T0", "ckpt_url")
         model_kwargs = {k: kwargs[k] for k in model_keys if k in kwargs}
         self.model = GenPose2(genpose2_fpath=genpose2_fpath, **model_kwargs)
 

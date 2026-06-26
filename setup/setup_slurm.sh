@@ -17,6 +17,7 @@ PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
 INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
+INSTALL_GENPOSE2="${INSTALL_GENPOSE2:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
 export CUDA_HOME="${PATH_CUDA}"
@@ -32,7 +33,8 @@ REPO_PATH="${PATH_WS}/${REPO_NAME}"
 CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
 PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
 TORCH_TAG="torch$(echo "${TORCH_VERSION}" | cut -d. -f1,2 | sed 's/\.//')"
-VENV_PATH="${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}"
+# VENV_PATH may be overridden in the environment (e.g. local setup reusing ./venv)
+VENV_PATH="${VENV_PATH:-${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}}"
 
 LOCK_FILE="${PATH_WS}/setup_slurm.lock"
 exec 200>"${LOCK_FILE}"
@@ -143,6 +145,14 @@ if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True
   pip install setuptools==81.0.0
   pip install pytorch-lightning==1.9.5 kornia==0.7.2 pillow==9.3.0 transformers==4.27.0 matplotlib==3.9.3
   pip install huggingface-hub==0.25.2
+fi
+
+
+if [ "${INSTALL_GENPOSE2}" = "true" ] || [ "${INSTALL_GENPOSE2}" = "True" ]; then
+    echo "--- pip install genpose2 (object-pose estimator) ---"
+    # GenPose2 is vendored under the o3b obj_pose model; install it editable so
+    # `import genpose2` works for the GenPose2 model / GenPose2Method.
+    pip install --no-build-isolation -e third_party/o3b/src/o3b/model/obj_pose/genpose2/third_party/GenPose2
 fi
 
 echo "=== setup complete ==="
