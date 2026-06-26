@@ -24,6 +24,18 @@ method:
   class_name: GenPose2Method
   genpose2_fpath: checkpoints/genpose2   # dir with ScoreNet/EnergyNet/ScaleNet
   depth_normalize: true
+  # re-express GenPose2's predicted pose in the dataset's cam_tform4x4_obj
+  # convention: cam_tform4x4_cam_raw @ pred @ obj_tform4x4 (matches hc3d.yaml)
+  cam_tform4x4_cam_raw:
+    - [ 1.0,  0.0,  0.0,  0.0]
+    - [ 0.0, -1.0,  0.0,  0.0]
+    - [ 0.0,  0.0, -1.0,  0.0]
+    - [ 0.0,  0.0,  0.0,  1.0]
+  obj_tform4x4:
+    - [ 0.0,  0.0,  1.0,  0.0]
+    - [ 0.0,  1.0,  0.0,  0.0]
+    - [-1.0,  0.0,  0.0,  0.0]
+    - [ 0.0,  0.0,  0.0,  1.0]
 
 task:
   class_name: CamCrsp3DNNTask

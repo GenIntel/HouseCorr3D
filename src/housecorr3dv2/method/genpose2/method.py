@@ -29,7 +29,8 @@ class GenPose2Method(Method):
 
         model_keys = ("score_model_fname", "energy_model_fname", "scale_model_fname",
                       "img_size", "n_pts", "depth_max", "depth_normalize",
-                      "tracking", "tracking_T0", "ckpt_url")
+                      "tracking", "tracking_T0", "ckpt_url",
+                      "cam_tform4x4_cam_raw", "obj_tform4x4")
         model_kwargs = {k: kwargs[k] for k in model_keys if k in kwargs}
         self.model = GenPose2(genpose2_fpath=genpose2_fpath, **model_kwargs)
 
@@ -40,7 +41,11 @@ class GenPose2Method(Method):
             return
         frames = SimpleNamespace(**inputs)
         _, frames = self.model.forward(frames_gt=frames, frames_pred=None)
-        setattr(batch, f"{side}_pred_cam_tform4x4_obj", frames.cam_tform4x4_obj)
+        # Use the NCDS pose (cam←ncds, embeds the predicted 1D size) so the
+        # predicted relative transform is size-consistent with the GT/oracle,
+        # which CamCrsp3DNNTask evaluates via cam_tform4x4_obj_ncds.
+        setattr(batch, f"{side}_pred_cam_tform4x4_obj", frames.cam_tform4x4_obj_ncds)
+        setattr(batch, f"{side}_pred_obj_size3d", frames.obj_size3d)
 
     def forward(self, batch):
         self._predict_side(batch, "src")

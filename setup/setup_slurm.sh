@@ -149,10 +149,21 @@ fi
 
 
 if [ "${INSTALL_GENPOSE2}" = "true" ] || [ "${INSTALL_GENPOSE2}" = "True" ]; then
+    GENPOSE2_DIR="third_party/o3b/src/o3b/model/obj_pose/genpose2/third_party"
+
     echo "--- pip install genpose2 (object-pose estimator) ---"
     # GenPose2 is vendored under the o3b obj_pose model; install it editable so
     # `import genpose2` works for the GenPose2 model / GenPose2Method.
-    pip install --no-build-isolation -e third_party/o3b/src/o3b/model/obj_pose/genpose2/third_party/GenPose2
+    pip install --no-build-isolation -e "${GENPOSE2_DIR}/GenPose2"
+
+    # GenPose2 imports the PointNet++ CUDA ops package `pointnet2`, which it does
+    # NOT declare as a pip dependency and which must be compiled (needs nvcc /
+    # the CUDA toolchain). Build + install it (non-editable so the compiled
+    # pointnet2_cuda extension lands in site-packages).
+    # NOTE: GenPose2 also needs `cutoop` (pulled in as a declared dependency
+    # above, but it requires OpenEXR headers: `apt-get install openexr`).
+    echo "--- pip install pointnet2 (CUDA ops for GenPose2) ---"
+    pip install --no-build-isolation "${GENPOSE2_DIR}/pointnet2"
 fi
 
 echo "=== setup complete ==="

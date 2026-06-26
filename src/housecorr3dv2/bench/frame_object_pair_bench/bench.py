@@ -22,7 +22,7 @@ class FrameObjectPairBench(Bench):
         from omegaconf import OmegaConf
         from torch.utils.data import DataLoader
         from o3b.dataset.dataset import build_dataset
-        from o3b.data.datatypes.object import collate_object_pairs
+        from o3b.data.datatypes.frame_object import collate_frame_object_pairs
         from o3b.task.task import build_task
         from housecorr3dv2.method.method import build_method
 
@@ -32,7 +32,7 @@ class FrameObjectPairBench(Bench):
         loader = DataLoader(
             dataset,
             batch_size=self.cfg.batch_size,
-            collate_fn=collate_object_pairs,
+            collate_fn=collate_frame_object_pairs,
             shuffle=False,
             num_workers=self.cfg.num_workers,
         )
