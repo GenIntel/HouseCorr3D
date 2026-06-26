@@ -36,14 +36,16 @@ o3b dataset fetch -d hc3d_object
 o3b dataset fetch -d dm_object
 
 # Build SQLite index from on-disk data
-o3b dataset index -d hc3d_object
-o3b dataset index -d hc3d_object_pair
+o3b dataset index -d hc3d_object        # builds index.db (objects table)
 o3b dataset index -d hc3d_frame_object  # builds frames.db
+# Pair datasets need no separate index — pairs are derived at load time from the
+# base index above: hc3d_object_pair → index.db, hc3d_frame_object_pair → frames.db
 
 # Visualise
 o3b dataset viz -d hc3d_object             # viser 3-D browser
 o3b dataset viz -d hc3d_object --render    # pyrender strip (matplotlib)
 o3b dataset viz -d hc3d_frame_object       # 2-D overlay browser (matplotlib)
+o3b dataset viz -d hc3d_frame_object_pair  # viser 3-D pair browser
 
 # Axis-convention helper
 o3b dataset tform -d hc3d_object

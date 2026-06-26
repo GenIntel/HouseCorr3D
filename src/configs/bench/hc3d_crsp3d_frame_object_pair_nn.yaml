@@ -1,0 +1,69 @@
+defaults:
+  - platform: default
+  - dataset: hc3d
+
+# Camera-space 3D-correspondence benchmark over frame-object pairs.
+#
+# Each sample is an ObjectPair whose src/trgt objects are FrameObjects
+# (rgb + depth + instance mask + GT cam_tform4x4_obj).  The method predicts each
+# frame's cam_tform4x4_obj (writing src_pred_cam_tform4x4_obj /
+# trgt_pred_cam_tform4x4_obj on the batch); CamCrsp3DNNTask evaluates the
+# resulting camera-space keypoint correspondence.
+#
+# DefaultMethod is the identity (no prediction) → the task falls back to the GT
+# poses, giving the oracle upper bound.  Swap in GenPose2Method (below) to
+# benchmark predicted poses.
+
+method:
+  class_name: DefaultMethod
+
+# To benchmark predicted poses, replace the method block above with:
+# method:
+#   class_name: GenPose2Method
+#   genpose2_fpath: /path/to/genpose2/results/ckpts   # dir with ScoreNet/EnergyNet/ScaleNet
+#   depth_normalize: true
+
+task:
+  class_name: CamCrsp3DNNTask
+
+bench:
+  class_name: FrameObjectPairBench
+  batch_size: 4
+
+wandb:
+  project: hc3d_eval
+
+dataset:
+  class_name: HouseCorr3D
+  item_type: frame_object_pair
+  mesh_type: "mc16_vuni100_r256_fdinov2s"
+
+  filter_has_kpts: true
+  filter_is_real: false
+
+  categories:       # null = all categories; list strings to restrict, e.g.:
+    - hair_dryer
+    # - mug
+
+  # frame-level modalities (rgb/depth/mask/intrinsics + GT poses)
+  modalities:
+    - rgb
+    - depth
+    - depth_mask
+    - fo_mask
+    - cam_intr4x4
+    - cam_tform4x4_obj
+    - cam_tform4x4_obj_ncds
+
+  # object-level modalities (canonical keypoints + NOCS transform)
+  object_modalities:
+    - obj_kpts3d
+    - obj_ncds0c_tform4x4_obj
+    - obj_size
+    - category
+
+  obj_tform4x4:
+  - [ 0.00000,  0.00000,  1.00000,  0.00000]
+  - [ 0.00000,  1.00000,  0.00000,  0.00000]
+  - [-1.00000, -0.00000, -0.00000,  0.00000]
+  - [ 0.00000,  0.00000,  0.00000,  1.00000]

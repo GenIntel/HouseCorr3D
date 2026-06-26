@@ -17,5 +17,15 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
 
     if args.command == "bench":
-        from housecorr3dv2.bench.object_pair_bench.bench import ObjectPairBench
-        ObjectPairBench.eval_cli(args.config)
+        import yaml
+        from housecorr3dv2.bench.bench import _REGISTRY_BENCHES, _ensure_bench_imported
+
+        with open(args.config) as f:
+            cfg = yaml.safe_load(f)
+        bench_name = (cfg.get("bench") or {}).get("class_name", "ObjectPairBench")
+        _ensure_bench_imported(bench_name)
+        if bench_name not in _REGISTRY_BENCHES:
+            raise KeyError(
+                f"Unknown bench '{bench_name}'. Registered: {sorted(_REGISTRY_BENCHES)}"
+            )
+        _REGISTRY_BENCHES[bench_name].eval_cli(args.config)
