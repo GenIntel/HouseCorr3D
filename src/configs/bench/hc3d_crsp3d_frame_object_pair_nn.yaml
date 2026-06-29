@@ -5,13 +5,13 @@ defaults:
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
-#
+
 # Each sample is an ObjectPair whose src/trgt objects are FrameObjects
 # (rgb + depth + instance mask + GT cam_tform4x4_obj).  The method predicts each
 # frame's cam_tform4x4_obj (writing src_pred_cam_tform4x4_obj /
 # trgt_pred_cam_tform4x4_obj on the batch); CamCrsp3DNNTask evaluates the
 # resulting camera-space keypoint correspondence.
-#
+
 # DefaultMethod is the identity (no prediction) → the task falls back to the GT
 # poses, giving the oracle upper bound.  Swap in GenPose2Method (below) to
 # benchmark predicted poses.
@@ -48,6 +48,8 @@ wandb:
   project: hc3d_eval
 
 dataset:
-  #categories:       # null = all categories; list strings to restrict, e.g.:
-  #  - hair_dryer
+  #category: "hair_dryer"
+  categories:       # null = all categories; list strings to restrict, e.g.:
+    - hair_dryer
+  #  - toy_motorcycle
   # - mug
