@@ -44,7 +44,7 @@ class DefaultMethod(Method):
         setattr(batch, f"{side}_pred_cam_tform4x4_obj", frames.cam_tform4x4_obj_ncds)
         setattr(batch, f"{side}_pred_obj_size3d", frames.obj_size3d)
 
-    def forward(self, batch):
+    def forward(self, batch, return_qualit: bool = False):
         if self.model is None:
             return batch
         if self._is_pair_batch(batch):

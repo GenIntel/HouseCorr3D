@@ -1,0 +1,179 @@
+checkpoint: ${checkpoint_opt}
+
+checkpoints_cats_run_name:
+  box:
+  shoe:
+  medicine_bottle:
+  toy_animals:
+  doll:
+  bread:
+  toy_bus:
+  handbag:
+  toy_train:
+  teapot:
+  toy_boat:
+  remote_control:
+  sausage:
+  bottle:
+  dish:
+  mango:
+  toy_truck:
+  pomegranate:
+  flower_pot:
+  wallet:
+  shrimp:
+  facial_cream:
+  book:
+  dinosaur:
+  shampoo:
+  tooth_paste:
+  glasses_case:
+  toy_motorcycle:
+  hand_cream:
+  toy_car:
+  toy_plane:
+  hamburger:
+  egg:
+  power_strip:
+  mug:
+  light:
+  mouse:
+  hair_dryer:
+  corn:
+  mangosteen:
+  knife:
+  lemon:
+  coconut:
+  pillow:
+  backpack:
+  orange:
+  eraser:
+  lotus_root:
+  conch:
+  tooth_brush:
+
+checkpoints_cats:
+  box: ${platform.path_exps}/${checkpoints_cats_run_name.box}/nemo.ckpt
+  shoe: ${platform.path_exps}/${checkpoints_cats_run_name.shoe}/nemo.ckpt
+  medicine_bottle: ${platform.path_exps}/${checkpoints_cats_run_name.medicine_bottle}/nemo.ckpt
+  toy_animals: ${platform.path_exps}/${checkpoints_cats_run_name.toy_animals}/nemo.ckpt
+  doll: ${platform.path_exps}/${checkpoints_cats_run_name.doll}/nemo.ckpt
+  bread: ${platform.path_exps}/${checkpoints_cats_run_name.bread}/nemo.ckpt
+  toy_bus: ${platform.path_exps}/${checkpoints_cats_run_name.toy_bus}/nemo.ckpt
+  handbag: ${platform.path_exps}/${checkpoints_cats_run_name.handbag}/nemo.ckpt
+  toy_train: ${platform.path_exps}/${checkpoints_cats_run_name.toy_train}/nemo.ckpt
+  teapot: ${platform.path_exps}/${checkpoints_cats_run_name.teapot}/nemo.ckpt
+  toy_boat: ${platform.path_exps}/${checkpoints_cats_run_name.toy_boat}/nemo.ckpt
+  remote_control: ${platform.path_exps}/${checkpoints_cats_run_name.remote_control}/nemo.ckpt
+  sausage: ${platform.path_exps}/${checkpoints_cats_run_name.sausage}/nemo.ckpt
+  bottle: ${platform.path_exps}/${checkpoints_cats_run_name.bottle}/nemo.ckpt
+  dish: ${platform.path_exps}/${checkpoints_cats_run_name.dish}/nemo.ckpt
+  mango: ${platform.path_exps}/${checkpoints_cats_run_name.mango}/nemo.ckpt
+  toy_truck: ${platform.path_exps}/${checkpoints_cats_run_name.toy_truck}/nemo.ckpt
+  pomegranate: ${platform.path_exps}/${checkpoints_cats_run_name.pomegranate}/nemo.ckpt
+  flower_pot: ${platform.path_exps}/${checkpoints_cats_run_name.flower_pot}/nemo.ckpt
+  wallet: ${platform.path_exps}/${checkpoints_cats_run_name.wallet}/nemo.ckpt
+  shrimp: ${platform.path_exps}/${checkpoints_cats_run_name.shrimp}/nemo.ckpt
+  facial_cream: ${platform.path_exps}/${checkpoints_cats_run_name.facial_cream}/nemo.ckpt
+  book: ${platform.path_exps}/${checkpoints_cats_run_name.book}/nemo.ckpt
+  dinosaur: ${platform.path_exps}/${checkpoints_cats_run_name.dinosaur}/nemo.ckpt
+  shampoo: ${platform.path_exps}/${checkpoints_cats_run_name.shampoo}/nemo.ckpt
+  tooth_paste: ${platform.path_exps}/${checkpoints_cats_run_name.tooth_paste}/nemo.ckpt
+  glasses_case: ${platform.path_exps}/${checkpoints_cats_run_name.glasses_case}/nemo.ckpt
+  toy_motorcycle: ${platform.path_exps}/${checkpoints_cats_run_name.toy_motorcycle}/nemo.ckpt
+  hand_cream: ${platform.path_exps}/${checkpoints_cats_run_name.hand_cream}/nemo.ckpt
+  toy_car: ${platform.path_exps}/${checkpoints_cats_run_name.toy_car}/nemo.ckpt
+  toy_plane: ${platform.path_exps}/${checkpoints_cats_run_name.toy_plane}/nemo.ckpt
+  hamburger: ${platform.path_exps}/${checkpoints_cats_run_name.hamburger}/nemo.ckpt
+  egg: ${platform.path_exps}/${checkpoints_cats_run_name.egg}/nemo.ckpt
+  power_strip: ${platform.path_exps}/${checkpoints_cats_run_name.power_strip}/nemo.ckpt
+  mug: ${platform.path_exps}/${checkpoints_cats_run_name.mug}/nemo.ckpt
+  light: ${platform.path_exps}/${checkpoints_cats_run_name.light}/nemo.ckpt
+  mouse: ${platform.path_exps}/${checkpoints_cats_run_name.mouse}/nemo.ckpt
+  hair_dryer: ${platform.path_exps}/${checkpoints_cats_run_name.hair_dryer}/nemo.ckpt
+  corn: ${platform.path_exps}/${checkpoints_cats_run_name.corn}/nemo.ckpt
+  mangosteen: ${platform.path_exps}/${checkpoints_cats_run_name.mangosteen}/nemo.ckpt
+  knife: ${platform.path_exps}/${checkpoints_cats_run_name.knife}/nemo.ckpt
+  lemon: ${platform.path_exps}/${checkpoints_cats_run_name.lemon}/nemo.ckpt
+  coconut: ${platform.path_exps}/${checkpoints_cats_run_name.coconut}/nemo.ckpt
+  pillow: ${platform.path_exps}/${checkpoints_cats_run_name.pillow}/nemo.ckpt
+  backpack: ${platform.path_exps}/${checkpoints_cats_run_name.backpack}/nemo.ckpt
+  orange: ${platform.path_exps}/${checkpoints_cats_run_name.orange}/nemo.ckpt
+  eraser: ${platform.path_exps}/${checkpoints_cats_run_name.eraser}/nemo.ckpt
+  lotus_root: ${platform.path_exps}/${checkpoints_cats_run_name.lotus_root}/nemo.ckpt
+  conch: ${platform.path_exps}/${checkpoints_cats_run_name.conch}/nemo.ckpt
+  tooth_brush: ${platform.path_exps}/${checkpoints_cats_run_name.tooth_brush}/nemo.ckpt
+
+checkpoints_cats_run_name:
+  backpack: 09-11_17-04-56_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_backpack_slurm
+  book: 09-11_17-42-57_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_book_slurm
+  bottle: 09-11_12-28-47_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_bottle_slurm
+  box: 09-11_17-05-59_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_box_slurm
+  # bread: 09-11_11-41-42_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_bread_slurm
+  coconut: 09-11_11-41-29_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_coconut_slurm
+  conch: 09-11_17-06-39_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_conch_slurm
+  dinosaur: 09-11_11-39-14_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_dinosaur_slurm
+  dish: 09-11_12-29-13_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_dish_slurm
+  doll: 09-11_11-41-52_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_doll_slurm
+  egg: 09-11_17-07-08_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_egg_slurm
+  eraser: 09-11_17-43-15_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_eraser_slurm
+  # facial_cream: 09-11_11-42-20_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_facial_cream_slurm
+  flower_pot: 09-11_17-43-06_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_flower_pot_slurm
+  glasses_case: 09-11_11-40-03_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_glasses_case_slurm
+  # hair_dryer: 09-11_11-39-04_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_hair_dryer_slurm
+  hamburger: 09-11_11-42-01_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_hamburger_slurm
+  hand_cream: 09-11_11-40-30_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_hand_cream_slurm
+  # handbag: 09-11_17-05-14_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_handbag_slurm
+  knife: 09-11_17-06-17_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_knife_slurm
+  lemon: 09-11_18-00-21_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_lemon_slurm
+  lotus_root: 09-11_17-06-08_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_lotus_root_slurm
+  mango: 09-11_11-41-11_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_mango_slurm
+  mangosteen: 09-11_11-38-53_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_mangosteen_slurm
+  medicine_bottle: 09-11_17-05-23_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_medicine_bottle_slurm
+  mouse: 09-11_17-05-32_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_mouse_slurm
+  orange: 09-12_13-57-36_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_orange_slurm
+  pillow: 09-11_17-05-41_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_pillow_slurm
+  pomegranate: 09-11_11-42-40_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_pomegranate_slurm
+  power_strip: 09-11_11-41-20_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_power_strip_slurm
+  remote_control: 09-11_11-41-00_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_remote_control_slurm
+  sausage: 09-11_11-42-30_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_sausage_slurm
+  shampoo: 09-11_11-39-33_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_shampoo_slurm
+  shoe: 09-11_19-52-45_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_shoe_slurm
+  shrimp: 09-11_11-39-24_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_shrimp_slurm
+  # tooth_brush: 09-11_11-40-49_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_tooth_brush_slurm
+  tooth_paste: 09-11_11-39-43_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_tooth_paste_slurm
+  toy_boat: 09-11_11-43-20_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_boat_slurm
+  toy_bus: 09-11_11-43-00_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_bus_slurm
+  toy_car: 09-11_11-40-13_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_car_slurm
+  toy_motorcycle: 09-11_11-39-52_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_motorcycle_slurm
+  toy_plane: 09-11_11-40-39_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_plane_slurm
+  toy_train: 09-11_11-42-50_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_train_slurm
+  wallet: 09-11_11-42-11_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_wallet_slurm
+  # never finished
+  light: 09-11_13-26-34_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_light_slurm # 09-10_22-55-38_Omni6DPose_NeMo_wo_center_pose6d_genpose2_light_slurm
+  toy_animals: 09-11_12-30-02_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_toy_animals_slurm #  09-10_17-01-39_Omni6DPose_NeMo_wo_center_pose6d_genpose2_toy_animals_slurm
+  teapot: 09-11_12-28-33_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_teapot_slurm # 09-09_16-48-40_Omni6DPose_NeMo_wo_center_pose6d_genpose2_teapot_slurm
+  toy_truck: 09-10_17-00-52_Omni6DPose_NeMo_wo_center_pose6d_genpose2_toy_truck_slurm
+  corn: 09-10_17-01-30_Omni6DPose_NeMo_wo_center_pose6d_genpose2_corn_slurm
+  #tooth_brush: 09-11_11-40-49_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_tooth_brush_slurm
+  #facial_cream: 09-11_11-42-20_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_facial_cream_slurm
+  #bread: 09-11_11-41-42_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_bread_slurm
+  #handbag: 09-11_17-05-14_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_handbag_slurm
+  #hair_dryer: 09-11_11-39-04_Omni6DPose_NeMo_gen2com3d_pose6d_genpose2_hair_dryer_slurm
+  tooth_brush: 01-09_17-45-55_Omni6DPose_NeMo_tooth_brush_slurm
+  facial_cream: 01-09_17-46-14_Omni6DPose_NeMo_facial_cream_slurm
+  bread: 01-09_17-46-05_Omni6DPose_NeMo_bread_slurm 
+  handbag: 01-09_17-45-37_Omni6DPose_NeMo_handbag_slurm
+  hair_dryer: 01-09_17-45-46_Omni6DPose_NeMo_hair_dryer_slurm
+
+
+
+
+
+
+
+
+
+
+
+

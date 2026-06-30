@@ -26,6 +26,7 @@ _REGISTRY_METHODS: dict[str, type["Method"]] = {}
 _CLASS_TO_MODULE: dict[str, str] = {
     "DefaultMethod":        "housecorr3dv2.method.default.method",
     "FunctionalMapsMethod": "housecorr3dv2.method.functional_maps.method",
+    "MorpheusMethod":       "housecorr3dv2.method.morpheus.method",
 }
 
 
@@ -55,11 +56,11 @@ def build_method(cfg: MethodConfig) -> "Method":
 # ── Base class ─────────────────────────────────────────────────────────────────
 
 class Method:
-    def forward(self, batch):
+    def forward(self, batch, return_qualit: bool = False):
         raise NotImplementedError
 
-    def __call__(self, batch):
-        return self.forward(batch)
+    def __call__(self, batch, return_qualit: bool = False):
+        return self.forward(batch, return_qualit=return_qualit)
 
     @classmethod
     def create_from_config(cls, cfg: MethodConfig) -> "Method":

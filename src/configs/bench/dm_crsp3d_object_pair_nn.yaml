@@ -13,8 +13,7 @@ method:
 task:
   class_name: Crsp3DNNTask
 
-bench:
-  class_name: ObjectPairBench
+eval:
   batch_size: 4
 
 wandb:

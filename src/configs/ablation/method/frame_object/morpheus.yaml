@@ -1,0 +1,136 @@
+method:
+  class_name: MorpheusMethod
+  device: cuda:0
+  categories:
+    - hair_dryer
+
+  # backbone + head — mirrors common3d.yaml model block
+  model:
+    backbone:
+      class_name: DINOv2
+      downsample_rate: 14
+      freeze: true
+      hub_model: dinov2_vits14
+      hub_repo: facebookresearch/dinov2
+      layers_returned:
+        - 0
+      weights: default
+    head:
+      class_name: ResNet
+      block_type: bottleneck
+      conv_blocks:
+        out_conv1x1: [false, false, true]
+        out_dims: [512, 512, 128]
+        pre_upsampling: [1, 1, 2]
+        strides: [1, 1, 1]
+      fully_connected:
+        out_dim: null
+      normalize: true
+      pad_zero: false
+
+  # Meshes (OD3D_Objects3D) — vertex feature bank; feat_dim is taken from backbone.out_dim
+  objects3d:
+    class_name: Meshes
+    feats_distribution: von-mises-fisher
+    feat_clutter_requires_param: true
+
+  # initial-pose estimation
+  pose_estimator:
+    method: model              # "sample_uniform" | "sample_nn_pnp" | "model"
+
+    sample_uniform:
+      azim:
+        min: "0."
+        max: "math.pi * 2 - (math.pi * 2) / 12."
+        steps: 12
+      elev:
+        min: "-math.pi / 6"
+        max: "math.pi / 3"
+        steps: 4
+      theta:
+        min: "-math.pi / 6"
+        max: "math.pi / 6"
+        steps: 3
+
+    sample_nn_pnp:
+      top_k: 1024
+
+    # model: uncomment and set method: model to use a pose model
+    # model:
+    #   class_name: GenPose2
+    #   genpose2_fpath: checkpoints/genpose2
+    #   depth_normalize: true
+    #   cam_tform4x4_cam_raw:
+    #     - [ 1.0,  0.0,  0.0,  0.0]
+    #     - [ 0.0, -1.0,  0.0,  0.0]
+    #     - [ 0.0,  0.0, -1.0,  0.0]
+    #     - [ 0.0,  0.0,  0.0,  1.0]
+    #   obj_tform4x4:
+    #     - [ 0.0,  0.0,  1.0,  0.0]
+    #     - [ 0.0,  1.0,  0.0,  0.0]
+    #     - [-1.0,  0.0,  0.0,  0.0]
+    #     - [ 0.0,  0.0,  0.0,  1.0]
+
+    refine:
+      enabled: false # true
+      epochs: 30
+      lr: 0.02
+      beta0: 0.4
+      beta1: 0.6
+
+  # training dataset — embedded in method config, not passed externally
+  train_dataset:
+    class_name: HouseCorr3DFrame
+    split: train
+    categories:
+      - hair_dryer
+
+  # training config — mirrors common3d.yaml train block
+  train:
+    T: 0.07
+    alpha: 0.96
+    bank_feats_update: loss_gradient
+    batch_accumulate_to_next_step: 2
+    dataloader:
+      batch_size: 12
+      num_workers: 8
+      pin_memory: true
+    early_stopping: true
+    early_stopping_score: pose/acc_pi18
+    epochs: 40
+    epoch_app_start: 20
+    epochs_to_next_test: 1
+    loss:
+      appear:
+        add_clutter: true
+        dense_loss: true
+        dropout: 0.0
+        type: cross_entropy_coarse
+        use_mask_object: false
+        use_mask_rgb: true
+        weight: 0.1
+      pose:
+        weight: 0.
+    optimizer:
+      class_name: torch.optim.Adam
+      kwargs:
+        lr: 0.0001
+        weight_decay: 0.0001
+    scheduler:
+      class_name: torch.optim.lr_scheduler.MultiStepLR
+      kwargs:
+        gamma: 0.2
+        milestones:
+          - 400
+          - 600
+    transform:
+      class_name: SequentialTransform
+      transforms:
+        - class_name: RandomCenterZoom3D
+          H: 512
+          W: 512
+          scale_min: 0.8
+          scale_max: 1.2
+          scale_selection: shorter
+          scale_with_mask: 1
+        - class_name: RGB_Random

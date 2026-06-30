@@ -4,6 +4,7 @@ defaults:
   
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a 
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
 
 # Each sample is an ObjectPair whose src/trgt objects are FrameObjects
@@ -22,28 +23,11 @@ defaults:
 # GenPose2 predicted poses (uncomment to use):
 method:
  class_name: DefaultMethod
- model:
-   class_name: GenPose2
-   genpose2_fpath: checkpoints/genpose2   # dir with ScoreNet/EnergyNet/ScaleNet
-   depth_normalize: true
-   # re-express GenPose2's predicted pose in the dataset's cam_tform4x4_obj
-   # convention: cam_tform4x4_cam_raw @ pred @ obj_tform4x4 (matches hc3d.yaml)
-   cam_tform4x4_cam_raw:
-     - [ 1.0,  0.0,  0.0,  0.0]
-     - [ 0.0, -1.0,  0.0,  0.0]
-     - [ 0.0,  0.0, -1.0,  0.0]
-     - [ 0.0,  0.0,  0.0,  1.0]
-   obj_tform4x4:
-     - [ 0.0,  0.0,  1.0,  0.0]
-     - [ 0.0,  1.0,  0.0,  0.0]
-     - [-1.0,  0.0,  0.0,  0.0]
-     - [ 0.0,  0.0,  0.0,  1.0]
 
 task:
   class_name: CamCrsp3DNNTask
 
-bench:
-  class_name: FrameObjectPairBench
+eval:
   batch_size: 4
 
 wandb:
@@ -53,16 +37,16 @@ dataset:
   # viewpoints (frames) sampled per object instance when forming cross-instance
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
   frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
-  
+
   filter_count_max: 1000 # per category if categories is applied
 
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
   #   cross   → every view of A with every view of B  (~n_views^2)
   frame_pair_view_mode: aligned
-
-  #category: "hair_dryer"
-  categories:       # null = all categories; list strings to restrict, e.g.:
-    - hair_dryer
-  #  - toy_motorcycle
-  # - mug
+  category: "hair_dryer"
+  categories:
+    - ${category}
+  sharded_name: hc3d_frame_object_pair_${category}
+  #sharded_override: true
+  #sharded_shard_size: 1000  # items per Arrow shard; lower = less peak memory during build
