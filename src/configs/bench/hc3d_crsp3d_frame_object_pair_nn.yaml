@@ -29,7 +29,9 @@ task:
 
 eval:
   batch_size: 4
-
+  num_workers: 4
+  qualit_log_batches: 1   # 0 = no qualit renders; N = render first N batches only
+  
 wandb:
   project: hc3d_eval
 
