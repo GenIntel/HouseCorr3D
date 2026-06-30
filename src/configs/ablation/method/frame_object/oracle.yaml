@@ -1,0 +1,4 @@
+
+# Identity / oracle:
+method:
+ class_name: DefaultMethod

@@ -12,30 +12,32 @@ defaults:
 # trgt_pred_cam_tform4x4_obj on the batch); CamCrsp3DNNTask evaluates the
 # resulting camera-space keypoint correspondence.
 
-# DefaultMethod is the identity (no prediction) → the task falls back to the GT
-# poses, giving the oracle upper bound.  Swap in GenPose2Method (below) to
-# benchmark predicted poses.
+# DefaultMethod with no model is the identity → task falls back to GT poses
+# (oracle upper bound).  Add a model: block to benchmark predicted poses.
 
+# Identity / oracle:
 #method:
 #  class_name: DefaultMethod
 
-# To benchmark predicted poses, replace the method block above with:
+# GenPose2 predicted poses (uncomment to use):
 method:
-  class_name: GenPose2Method
-  genpose2_fpath: checkpoints/genpose2   # dir with ScoreNet/EnergyNet/ScaleNet
-  depth_normalize: true
-  # re-express GenPose2's predicted pose in the dataset's cam_tform4x4_obj
-  # convention: cam_tform4x4_cam_raw @ pred @ obj_tform4x4 (matches hc3d.yaml)
-  cam_tform4x4_cam_raw:
-    - [ 1.0,  0.0,  0.0,  0.0]
-    - [ 0.0, -1.0,  0.0,  0.0]
-    - [ 0.0,  0.0, -1.0,  0.0]
-    - [ 0.0,  0.0,  0.0,  1.0]
-  obj_tform4x4:
-    - [ 0.0,  0.0,  1.0,  0.0]
-    - [ 0.0,  1.0,  0.0,  0.0]
-    - [-1.0,  0.0,  0.0,  0.0]
-    - [ 0.0,  0.0,  0.0,  1.0]
+ class_name: DefaultMethod
+ model:
+   class_name: GenPose2
+   genpose2_fpath: checkpoints/genpose2   # dir with ScoreNet/EnergyNet/ScaleNet
+   depth_normalize: true
+   # re-express GenPose2's predicted pose in the dataset's cam_tform4x4_obj
+   # convention: cam_tform4x4_cam_raw @ pred @ obj_tform4x4 (matches hc3d.yaml)
+   cam_tform4x4_cam_raw:
+     - [ 1.0,  0.0,  0.0,  0.0]
+     - [ 0.0, -1.0,  0.0,  0.0]
+     - [ 0.0,  0.0, -1.0,  0.0]
+     - [ 0.0,  0.0,  0.0,  1.0]
+   obj_tform4x4:
+     - [ 0.0,  0.0,  1.0,  0.0]
+     - [ 0.0,  1.0,  0.0,  0.0]
+     - [-1.0,  0.0,  0.0,  0.0]
+     - [ 0.0,  0.0,  0.0,  1.0]
 
 task:
   class_name: CamCrsp3DNNTask
@@ -48,6 +50,17 @@ wandb:
   project: hc3d_eval
 
 dataset:
+  # viewpoints (frames) sampled per object instance when forming cross-instance
+  # pairs (1 = a single representative frame per instance, -1 = all available frames)
+  frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
+  
+  filter_count_max: 1000 # per category if categories is applied
+
+  # how the two instances' viewpoints combine:
+  #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
+  #   cross   → every view of A with every view of B  (~n_views^2)
+  frame_pair_view_mode: aligned
+
   #category: "hair_dryer"
   categories:       # null = all categories; list strings to restrict, e.g.:
     - hair_dryer
