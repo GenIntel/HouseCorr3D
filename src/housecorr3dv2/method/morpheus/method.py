@@ -74,56 +74,57 @@ class MorpheusMethod(Method):
         categories: list,
         objects3d: Optional[dict] = None,
         pose_estimator: Optional[dict] = None,
+        checkpoints_cats: Optional[dict] = None,
         train: Optional[dict] = None,
         train_dataset: Optional[dict] = None,
         device: str = "cuda:0",
         **kwargs,
     ):
-        from o3b.model.model import OD3D_Model
+        from o3b.model.model import OD3D_Model, build_model
         from o3b.cv.geometry.objects3d.meshes.meshes import Meshes
 
         self.device = device
         self.categories = list(categories)
         self.cat_to_idx = {c: i for i, c in enumerate(self.categories)}
 
-        # ── backbone (+ optional head) ──────────────────────────────────────
-        if "backbone" in model:
-            self.backbone = OD3D_Model.create_from_config(
-                OmegaConf.create(dict(model["backbone"]))
-            )
-            if "head" in model:
-                try:
-                    self.head = OD3D_Model.create_from_config(
-                        OmegaConf.create(dict(model["head"]))
-                    )
-                except Exception:
-                    logger.warning("MorpheusMethod: head model could not be built, skipping.")
-                    self.head = None
-            else:
-                self.head = None
-        else:
-            self.backbone = OD3D_Model.create_from_config(OmegaConf.create(dict(model)))
-            self.head = None
+        # ── feature model (backbone, or SequentialModel of backbone + head) ─
+        self.model = build_model(OmegaConf.create(dict(model)))
+        self.model.to(device)
 
-        # feat_dim is driven by the backbone output, not specified in the config
-        feat_dim = getattr(self.backbone, "out_dim", None)
+        feat_dim = getattr(self.model, "out_dim", None)
 
-        self.backbone.to(device)
-        if self.head is not None:
-            self.head.to(device)
-
-        # ── mesh feature bank (OD3D_Objects3D / Meshes) ────────────────────
-        # Meshes are always predicted/learned from scratch; start from unit spheres.
+        # ── mesh feature bank (OD3D_Objects3D / Meshes / DMTet) ───────────
         objects3d_kwargs = dict(objects3d) if objects3d else {}
-        objects3d_kwargs.pop("class_name", None)
-        if feat_dim is not None:
-            objects3d_kwargs["feat_dim"] = feat_dim
-        objects3d_kwargs.setdefault("feats_requires_grad", True)
-        objects3d_kwargs.setdefault("feats_objects", True)
-        objects3d_kwargs.setdefault("feat_clutter", True)
+        objects3d_class_name = objects3d_kwargs.pop("class_name", "Meshes")
 
-        fpaths_meshes = [None] * len(self.categories)  # always sphere-init
-        self.meshes = Meshes.read_from_ply_files(fpaths_meshes=fpaths_meshes, **objects3d_kwargs)
+        # Override feat_dim=0 (sentinel: "use model output dim")
+        if feat_dim is not None and objects3d_kwargs.get("feat_dim", 0) == 0:
+            objects3d_kwargs["feat_dim"] = feat_dim
+
+        # fpaths_meshes / fpaths_meshes_tforms from config: treat None/"None" as per-category None lists
+        def _to_fpath_list(val):
+            if val is None or str(val).lower() == "none":
+                return [None] * len(self.categories)
+            return list(val)
+
+        fpaths_meshes = _to_fpath_list(objects3d_kwargs.pop("fpaths_meshes", None))
+        fpaths_meshes_tforms = _to_fpath_list(objects3d_kwargs.pop("fpaths_meshes_tforms", None))
+
+        if objects3d_class_name == "DMTet":
+            from o3b.cv.geometry.objects3d.dmtet.dmtet import DMTet
+            objects3d_cls = DMTet
+        else:
+            objects3d_cls = Meshes
+
+        # DictConfig values (e.g. instance_deform_net_config) must stay as DictConfig
+        objects3d_cfg = OmegaConf.create(objects3d_kwargs)
+        objects3d_resolved = OmegaConf.to_container(objects3d_cfg, resolve=True)
+        self.meshes = objects3d_cls.read_from_ply_files(
+            fpaths_meshes=fpaths_meshes,
+            fpaths_meshes_tforms=fpaths_meshes_tforms,
+            **{k: OmegaConf.create(v) if isinstance(v, dict) else v
+               for k, v in objects3d_resolved.items()},
+        )
         self.meshes.to(device)
 
         # ── pose estimator ─────────────────────────────────────────────────
@@ -143,16 +144,108 @@ class MorpheusMethod(Method):
         self.train_cfg = dict(train) if train else {}
         self.train_dataset_cfg = dict(train_dataset) if train_dataset else None
 
+        # ── checkpoint loading ───────────────────────────────────────────────
+        if checkpoints_cats:
+            self._load_checkpoints(checkpoints_cats)
+
+    # ── checkpoint I/O ────────────────────────────────────────────────────
+
+    def _load_checkpoints(self, checkpoints_cats: dict) -> None:
+        """Load per-category checkpoints into meshes and model.
+
+        Supports two formats:
+        - Morpheus native: ``{'meshes': state_dict, 'model': state_dict}``
+        - NeMo format:     ``{'net_state_dict': ..., 'meshes_feats': ...}``
+          NeMo keys are prefixed 'backbone.' / 'head.' and loaded into the
+          corresponding sub-models of a SequentialModel (index 0 / 1…).
+        """
+        from pathlib import Path
+        from collections import OrderedDict
+        from o3b.model.sequential.model import SequentialModel
+
+        for cat, fpath in checkpoints_cats.items():
+            if cat not in self.cat_to_idx:
+                continue
+            if not fpath:
+                continue
+            p = Path(str(fpath))
+            if not p.exists():
+                logger.warning(f"MorpheusMethod: checkpoint not found for '{cat}': {fpath}")
+                continue
+            ckpt = torch.load(str(p), map_location="cpu", weights_only=False)
+
+            if "meshes" in ckpt:
+                # Morpheus native format
+                self.meshes.load_state_dict(ckpt["meshes"])
+                self.meshes.to(self.device)
+                if "model" in ckpt and ckpt["model"] is not None:
+                    self.model.load_state_dict(ckpt["model"])
+
+            elif "net_state_dict" in ckpt:
+                # NeMo format: backbone.* and head.* prefixes map to sub-models
+                net_sd = ckpt["net_state_dict"]
+                sub_models = (
+                    list(self.model.models)
+                    if isinstance(self.model, SequentialModel)
+                    else [self.model]
+                )
+                # NeMo prefixes correspond to sub-models in order
+                prefixes = ["backbone.", "head."] + [f"model_{i}." for i in range(2, len(sub_models))]
+                for sub_model, prefix in zip(sub_models, prefixes):
+                    sub_sd = OrderedDict(
+                        (k[len(prefix):], v) for k, v in net_sd.items() if k.startswith(prefix)
+                    )
+                    if not sub_sd:
+                        continue
+                    try:
+                        # strict=False: NeMo head ckpt includes an fc layer (CLS-token
+                        # projection) that ResNetHead omits when fc_enabled=False.
+                        missing, unexpected = sub_model.load_state_dict(sub_sd, strict=False)
+                        if unexpected:
+                            logger.debug(f"MorpheusMethod: unexpected keys for '{cat}' ({prefix}): {unexpected}")
+                        logger.info(f"MorpheusMethod: loaded {prefix[:-1]} from NeMo ckpt for '{cat}'")
+                    except Exception as e:
+                        logger.warning(f"MorpheusMethod: {prefix[:-1]} load failed for '{cat}': {e}")
+
+                # Clutter feature from meshes_feats
+                meshes_feats = ckpt.get("meshes_feats", {})
+                if "_feat_clutter" in meshes_feats and hasattr(self.meshes, "_feat_clutter"):
+                    try:
+                        self.meshes._feat_clutter.data.copy_(
+                            meshes_feats["_feat_clutter"].to(self.device)
+                        )
+                        logger.info(f"MorpheusMethod: loaded _feat_clutter from NeMo ckpt for '{cat}'")
+                    except Exception as e:
+                        logger.warning(f"MorpheusMethod: _feat_clutter load failed for '{cat}': {e}")
+            else:
+                logger.warning(
+                    f"MorpheusMethod: unrecognised checkpoint format for '{cat}' "
+                    f"(keys: {list(ckpt.keys())[:5]})"
+                )
+                continue
+
+            logger.info(f"MorpheusMethod: loaded checkpoint for '{cat}' from {fpath}")
+
+    def save_checkpoint(self, path: str) -> None:
+        """Save meshes (feature bank) and model state to ``path``."""
+        import os
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        torch.save(
+            {
+                "meshes": self.meshes.state_dict(),
+                "model": self.model.state_dict(),
+            },
+            path,
+        )
+        logger.info(f"MorpheusMethod: saved checkpoint to {path}")
+
     # ── feature extraction ─────────────────────────────────────────────────
 
     def _extract_featmap(self, rgb: torch.Tensor) -> torch.Tensor:
-        """Extract normalized feature map from RGB image."""
-        frames_gt = SimpleNamespace(rgb=rgb)
-        _, frames_pred = self.backbone.forward(frames_gt=frames_gt)
-        if self.head is not None:
-            _, frames_pred = self.head.forward(frames_gt=frames_pred)
-        featmap = frames_pred.featmap  # (B, F, H, W)
-        return F.normalize(featmap, dim=1)
+        """Extract L2-normalised feature map from RGB image via self.model."""
+        frames_gt = SimpleNamespace(rgb=rgb.to(self.device))
+        _, frames_pred = self.model.forward(frames_gt=frames_gt)
+        return F.normalize(frames_pred.featmap, dim=1)
 
     # ── pose estimation helpers ────────────────────────────────────────────
 
@@ -376,9 +469,12 @@ class MorpheusMethod(Method):
             batch: FrameObjectPairBatch or FrameObjectBatch.
             prefix: ``"src_"`` / ``"trgt_"`` for pairs, ``""`` for single frames.
         """
-        rgb = getattr(batch, f"{prefix}rgb", None)
+        rgb        = getattr(batch, f"{prefix}rgb",        None)
         cam_intr4x4 = getattr(batch, f"{prefix}cam_intr4x4", None)
-        category = getattr(batch, f"{prefix}category", None)
+        category    = getattr(batch, f"{prefix}category",    None)
+        depth       = getattr(batch, f"{prefix}depth",       None)
+        fo_mask     = getattr(batch, f"{prefix}fo_mask",     None)
+        depth_mask  = getattr(batch, f"{prefix}depth_mask",  None)
         if rgb is None or cam_intr4x4 is None:
             return
 
@@ -403,9 +499,14 @@ class MorpheusMethod(Method):
 
             # ── initial pose ─────────────────────────────────────────────
             if self.pose_est_method == "model" and self.pose_model is not None:
+                def _to_dev(t):
+                    return t[b:b+1].to(self.device) if t is not None else None
                 frames_gt = SimpleNamespace(
                     rgb=rgb[b:b+1].to(self.device),
                     cam_intr4x4=intr.unsqueeze(0),
+                    depth=_to_dev(depth),
+                    fo_mask=_to_dev(fo_mask),
+                    depth_mask=_to_dev(depth_mask),
                 )
                 with torch.no_grad():
                     _, frames_pred = self.pose_model.forward(
@@ -417,7 +518,11 @@ class MorpheusMethod(Method):
                 gt_poses = getattr(batch, f"{prefix}cam_tform4x4_obj_ncds", None)
                 oracle_pose = gt_poses[b].to(self.device).detach() if gt_poses is not None else torch.eye(4, device=self.device)
                 pred_poses.append(oracle_pose)
-                pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))
+                gt_bbox = getattr(batch, f"{prefix}cam_bbox3d", None)
+                if gt_bbox is not None:
+                    pred_sizes.append(gt_bbox[b].to(self.device))
+                else:
+                    pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))
                 continue
             elif self.pose_est_method == "sample_nn_pnp":
                 # dense NN correspondences → EPnP as the initial pose estimator
@@ -440,8 +545,9 @@ class MorpheusMethod(Method):
             pred_poses.append(final_pose)
             pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))  # (3,)
 
-        pred_cam_tform4x4_obj = torch.stack(pred_poses, dim=0)   # (B, 4, 4)
-        pred_obj_size3d = torch.stack(pred_sizes, dim=0)          # (B, 3)
+        batch_device = rgb.device
+        pred_cam_tform4x4_obj = torch.stack(pred_poses, dim=0).detach().to(batch_device)   # (B, 4, 4)
+        pred_obj_size3d = torch.stack(pred_sizes, dim=0).detach().to(batch_device)         # (B, 3)
 
         setattr(batch, f"{prefix}pred_cam_tform4x4_obj", pred_cam_tform4x4_obj)
         setattr(batch, f"{prefix}pred_obj_size3d", pred_obj_size3d)
@@ -516,49 +622,191 @@ class MorpheusMethod(Method):
 
         return torch.cat(frames, dim=-1)  # (3, H, W*(k+1))
 
+    # ── qualitative: mesh overlay ─────────────────────────────────────────
+
+    def _render_mesh_overlay(
+        self,
+        rgb: torch.Tensor,
+        cam_intr4x4: torch.Tensor,
+        cat_idx: int,
+        cam_tform4x4_obj: torch.Tensor,
+        alpha: float = 0.5,
+    ) -> torch.Tensor:
+        """Render the predicted mesh and blend it over RGB.
+
+        Returns (3, H, W) float [0, 1].
+        """
+        from o3b.cv.geometry.objects3d.objects3d import PROJECT_MODALITIES
+
+        H, W = int(rgb.shape[-2]), int(rgb.shape[-1])
+        try:
+            with torch.no_grad():
+                mods2d = self.meshes.render_batch(
+                    cams_tform4x4_obj=cam_tform4x4_obj.to(self.device)[None],
+                    cams_intr4x4=cam_intr4x4.to(self.device)[None],
+                    imgs_sizes=torch.tensor([H, W], device=self.device),
+                    objects_ids=torch.tensor([cat_idx], device=self.device),
+                    modalities=[PROJECT_MODALITIES.MASK],
+                )
+        except Exception as e:
+            logger.warning(f"MorpheusMethod: mesh render failed: {e}")
+            return rgb
+
+        mask = mods2d[PROJECT_MODALITIES.MASK][0, 0]  # (H', W')
+        if mask.shape != (H, W):
+            mask = F.interpolate(
+                mask[None, None], size=(H, W), mode="bilinear", align_corners=False
+            )[0, 0]
+
+        mask = mask.to(rgb.device)
+        tint = torch.tensor([0.0, 0.8, 0.4], device=rgb.device, dtype=rgb.dtype).view(3, 1, 1)
+        overlay = rgb * (1 - mask * alpha) + tint * (mask * alpha)
+        return overlay.clamp(0, 1)
+
+    # ── qualitative: FrameObject viz ──────────────────────────────────────
+
+    # ── qualitative: PCA feature map ──────────────────────────────────────
+
+    def _render_featmap_pca(
+        self,
+        src_featmap: torch.Tensor,
+        trgt_featmap: torch.Tensor,
+    ) -> torch.Tensor:
+        """PCA-compress src+trgt feature maps jointly to 3 channels for RGB viz.
+
+        PCA is fit on combined src+trgt pixels so colour is comparable across
+        both views.  Returns (3, H, 2W) side-by-side uint8 image in [0, 1].
+
+        Args:
+            src_featmap:  (F, H, W) — already L2-normalised.
+            trgt_featmap: (F, H, W) — already L2-normalised.
+        """
+        F_dim, H, W = src_featmap.shape
+
+        # Flatten spatial dims: (N, F) for N = 2*H*W pixels
+        src_flat  = src_featmap.reshape(F_dim, -1).T   # (H*W, F)
+        trgt_flat = trgt_featmap.reshape(F_dim, -1).T  # (H*W, F)
+        combined  = torch.cat([src_flat, trgt_flat], dim=0)  # (2*H*W, F)
+
+        # PCA via truncated SVD — fit jointly on both views
+        with torch.no_grad():
+            _, _, Vt = torch.pca_lowrank(combined, q=3, center=True)
+            proj = combined @ Vt  # (2*H*W, 3)
+
+        # Normalize to [0, 1]
+        lo  = proj.min(dim=0).values
+        hi  = proj.max(dim=0).values
+        proj = (proj - lo) / (hi - lo + 1e-6)
+
+        src_pca  = proj[:H * W].T.reshape(3, H, W)   # (3, H, W)
+        trgt_pca = proj[H * W:].T.reshape(3, H, W)   # (3, H, W)
+
+        return torch.cat([src_pca, trgt_pca], dim=-1)  # (3, H, 2W)
+
     # ── forward ────────────────────────────────────────────────────────────
 
     def forward(self, batch, return_qualit: bool = False):
-        if any(getattr(batch, f"src_{inp}", None) is not None for inp in _FRAME_INPUTS):
+        is_pair = any(getattr(batch, f"src_{inp}", None) is not None for inp in _FRAME_INPUTS)
+        if is_pair:
             self._predict_side(batch, "src_")
             self._predict_side(batch, "trgt_")
         else:
             self._predict_side(batch, "")
 
-        if not return_qualit or self.pose_est_method != "sample":
+        if not return_qualit:
             return batch
 
-        # ── qualitative: render top-K sampled poses for the first src sample ─
-        rgb = getattr(batch, "src_rgb", getattr(batch, "rgb", None))
-        cam_intr4x4 = getattr(batch, "src_cam_intr4x4", getattr(batch, "cam_intr4x4", None))
-        category = getattr(batch, "src_category", getattr(batch, "category", None))
-        if rgb is None or cam_intr4x4 is None:
-            return batch
+        qualit_dict = {}
 
-        b = 0
-        cat_id = int(category[b]) if category is not None else 0
-        cat_name = self.categories[cat_id] if cat_id < len(self.categories) else None
-        cat_idx = self.cat_to_idx.get(cat_name, 0) if cat_name else 0
-
-        img_h, img_w = rgb.shape[-2], rgb.shape[-1]
-        featmap_b = self._extract_featmap(rgb[b:b+1].to(self.device))
-        sample_poses = self._sample_poses()
-
-        with torch.no_grad():
-            scores = self._score_poses(
-                featmap_b[0], cam_intr4x4[b].to(self.device),
-                img_h, img_w, cat_idx, sample_poses,
+        # ── PCA feature map (always available) ───────────────────────────
+        src_rgb = getattr(batch, "src_rgb" if is_pair else "rgb", None)
+        trgt_rgb = getattr(batch, "trgt_rgb", src_rgb)  # fallback to src for single frame
+        if src_rgb is not None:
+            with torch.no_grad():
+                src_fm  = self._extract_featmap(src_rgb[:1].to(self.device))[0]   # (F, H, W)
+                trgt_fm = self._extract_featmap(trgt_rgb[:1].to(self.device))[0]  # (F, H, W)
+                pca_img = self._render_featmap_pca(src_fm, trgt_fm)  # (3, H, 2W)
+            qualit_dict["qualit/morpheus_featmap_pca"] = (
+                pca_img.permute(1, 2, 0).cpu().float().numpy()
             )
 
-        composite = self._render_pose_qualit(
-            rgb[b].to(self.device), cam_intr4x4[b].to(self.device),
-            cat_idx, sample_poses, scores,
-        )  # (3, H, W*7)
+        # ── mesh overlay on src RGB ───────────────────────────────────────
+        cam_intr4x4_q = getattr(batch, "src_cam_intr4x4" if is_pair else "cam_intr4x4", None)
+        category_q    = getattr(batch, "src_category" if is_pair else "category", None)
+        pred_pose_key = "src_pred_cam_tform4x4_obj" if is_pair else "pred_cam_tform4x4_obj"
+        pred_pose_q   = getattr(batch, pred_pose_key, None)
+        if src_rgb is not None and cam_intr4x4_q is not None and pred_pose_q is not None:
+            b = 0
+            cat_id_q   = int(category_q[b]) if category_q is not None else 0
+            cat_name_q = self.categories[cat_id_q] if cat_id_q < len(self.categories) else None
+            cat_idx_q  = self.cat_to_idx.get(cat_name_q, 0) if cat_name_q else 0
+            overlay = self._render_mesh_overlay(
+                rgb=src_rgb[b].to(self.device),
+                cam_intr4x4=cam_intr4x4_q[b],
+                cat_idx=cat_idx_q,
+                cam_tform4x4_obj=pred_pose_q[b],
+            )
+            qualit_dict["qualit/morpheus_mesh_overlay"] = (
+                overlay.permute(1, 2, 0).cpu().float().numpy()
+            )
 
-        qualit_dict = {
-            "qualit/morpheus_sampled_poses": composite.permute(1, 2, 0).cpu().float().numpy()
-        }
-        return batch, qualit_dict
+        # ── pose render (sample_uniform: top-K hypotheses; sample_nn_pnp: predicted pose) ─
+        if self.pose_est_method in ("sample_uniform", "sample_nn_pnp") and src_rgb is not None:
+            cam_intr4x4 = getattr(batch, "src_cam_intr4x4" if is_pair else "cam_intr4x4", None)
+            category    = getattr(batch, "src_category" if is_pair else "category", None)
+            if cam_intr4x4 is not None:
+                b = 0
+                cat_id   = int(category[b]) if category is not None else 0
+                cat_name = self.categories[cat_id] if cat_id < len(self.categories) else None
+                cat_idx  = self.cat_to_idx.get(cat_name, 0) if cat_name else 0
+                img_h, img_w = src_rgb.shape[-2], src_rgb.shape[-1]
+
+                if self.pose_est_method == "sample_uniform":
+                    sample_poses = self._sample_poses()
+                    with torch.no_grad():
+                        scores = self._score_poses(
+                            self._extract_featmap(src_rgb[:1].to(self.device))[0],
+                            cam_intr4x4[b].to(self.device),
+                            img_h, img_w, cat_idx, sample_poses,
+                        )
+                else:
+                    # sample_nn_pnp: render the single predicted pose
+                    pred_key = "src_pred_cam_tform4x4_obj" if is_pair else "pred_cam_tform4x4_obj"
+                    pred_pose = getattr(batch, pred_key, None)
+                    if pred_pose is None:
+                        pred_pose = torch.eye(4).unsqueeze(0)
+                    sample_poses = pred_pose[b:b+1].to(self.device)  # (1, 4, 4)
+                    scores = torch.ones(1, device=self.device)
+
+                composite = self._render_pose_qualit(
+                    src_rgb[b].to(self.device), cam_intr4x4[b].to(self.device),
+                    cat_idx, sample_poses, scores,
+                )
+                qualit_dict["qualit/morpheus_sampled_poses"] = (
+                    composite.permute(1, 2, 0).cpu().float().numpy()
+                )
+
+        # ── FrameObject viz with predicted pose ──────────────────────────
+        b = 0
+        sides = [("src_", "src"), ("trgt_", "trgt")] if is_pair else [("", "")]
+        for prefix, side_name in sides:
+            rgb_field = f"{prefix}rgb" if prefix else "rgb"
+            if getattr(batch, rgb_field, None) is None:
+                continue
+            try:
+                from o3b.data.datatypes.frame_object import get_frame_object_from_batch
+                fo = get_frame_object_from_batch(batch, b, prefix=prefix)
+                key_base = f"qualit/morpheus_fo_{side_name}" if side_name else "qualit/morpheus_fo"
+                fo_img = fo.viz(show=False)
+                if fo_img is not None:
+                    qualit_dict[key_base] = fo_img.permute(1, 2, 0).cpu().float().numpy()
+                fo_3d = fo.viz3d()
+                if fo_3d is not None:
+                    qualit_dict[f"{key_base}_3d"] = fo_3d
+            except Exception as e:
+                logger.warning(f"MorpheusMethod: FrameObject viz failed ({prefix}b{b}): {e}", exc_info=True)
+
+        return (batch, qualit_dict) if qualit_dict else batch
 
     # ── training ───────────────────────────────────────────────────────────
 
@@ -597,8 +845,7 @@ class MorpheusMethod(Method):
         optim_cfg = train_cfg.get("optimizer", {})
         opt_kwargs = dict(optim_cfg.get("kwargs", {"lr": 1e-4, "weight_decay": 1e-4}))
         params = list(self.meshes.parameters())
-        if self.head is not None:
-            params += list(self.head.parameters())
+        params += [p for p in self.model.parameters() if p.requires_grad]
         optimizer = torch.optim.Adam(params, **opt_kwargs)
 
         loss_cfg = train_cfg.get("loss", {}).get("appear", {})
@@ -647,3 +894,8 @@ class MorpheusMethod(Method):
                 optimizer.step()
 
             logger.info(f"Epoch {epoch}/{epochs} loss_app={loss_app.item():.4f}")
+
+        ckpt_dir = train_cfg.get("checkpoint_dir")
+        if ckpt_dir:
+            import os
+            self.save_checkpoint(os.path.join(ckpt_dir, "morpheus.ckpt"))

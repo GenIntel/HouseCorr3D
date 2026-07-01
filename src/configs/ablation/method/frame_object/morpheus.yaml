@@ -1,38 +1,61 @@
+
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
+
 method:
   class_name: MorpheusMethod
   device: cuda:0
   categories:
     - hair_dryer
 
-  # backbone + head — mirrors common3d.yaml model block
+  # feature model: SequentialModel of backbone + head
   model:
-    backbone:
-      class_name: DINOv2
-      downsample_rate: 14
-      freeze: true
-      hub_model: dinov2_vits14
-      hub_repo: facebookresearch/dinov2
-      layers_returned:
-        - 0
-      weights: default
-    head:
-      class_name: ResNet
-      block_type: bottleneck
-      conv_blocks:
-        out_conv1x1: [false, false, true]
-        out_dims: [512, 512, 128]
-        pre_upsampling: [1, 1, 2]
-        strides: [1, 1, 1]
-      fully_connected:
-        out_dim: null
-      normalize: true
-      pad_zero: false
+    class_name: SequentialModel
+    models:
+      - class_name: DINOv2
+        downsample_rate: 14
+        freeze: true
+        hub_model: dinov2_vits14
+        hub_repo: facebookresearch/dinov2
+        layers_returned:
+          - 0
+        weights: default
+        transform_rgb_uint8_to_float: false  # loader already returns float32 [0,1]
+        transform_rgb_normalize: true        # apply ImageNet mean/std
+      - class_name: ResNetHead
+        in_dim: 384                          # DINOv2 ViT-S out_dim
+        block_type: bottleneck
+        conv_blocks:
+          out_conv1x1: [false, false, true]
+          out_dims: [512, 512, 128]
+          pre_upsampling: [1, 1, 2]
+          strides: [1, 1, 1]
+        fully_connected:
+          out_dim: null
+        normalize: true
+        pad_zero: false
 
-  # Meshes (OD3D_Objects3D) — vertex feature bank; feat_dim is taken from backbone.out_dim
   objects3d:
-    class_name: Meshes
-    feats_distribution: von-mises-fisher
+    class_name: DMTet
+    face_blend_count: 8
+    face_blend_type: hard
+    face_opacity: 1
+    face_opacity_face_sdf_gamma: 0.0001
+    face_opacity_face_sdf_sigma: 0.005
+    feat_clutter: true
     feat_clutter_requires_param: true
+    feat_dim: 0                          # 0 = inherit from model.out_dim (128)
+    feats_activation: norm_detach
+    feats_objects: true
+    feats_requires_grad: true
+    fpaths_meshes: None
+    fpaths_meshes_tforms: None
+    gaussian_splat_enabled: false
+    geodesic_prob_sigma: 0
+    instance_deform_net_config: null
+    normalize_scale: true
+    pt3d_raster_perspective_correct: false
+    tet_res: 16
+    verts_requires_grad: true
 
   # initial-pose estimation
   pose_estimator:
@@ -56,20 +79,20 @@ method:
       top_k: 1024
 
     # model: uncomment and set method: model to use a pose model
-    # model:
-    #   class_name: GenPose2
-    #   genpose2_fpath: checkpoints/genpose2
-    #   depth_normalize: true
-    #   cam_tform4x4_cam_raw:
-    #     - [ 1.0,  0.0,  0.0,  0.0]
-    #     - [ 0.0, -1.0,  0.0,  0.0]
-    #     - [ 0.0,  0.0, -1.0,  0.0]
-    #     - [ 0.0,  0.0,  0.0,  1.0]
-    #   obj_tform4x4:
-    #     - [ 0.0,  0.0,  1.0,  0.0]
-    #     - [ 0.0,  1.0,  0.0,  0.0]
-    #     - [-1.0,  0.0,  0.0,  0.0]
-    #     - [ 0.0,  0.0,  0.0,  1.0]
+    model:
+      class_name: GenPose2
+      genpose2_fpath: checkpoints/genpose2
+      depth_normalize: true
+      cam_tform4x4_cam_raw:
+        - [ 1.0,  0.0,  0.0,  0.0]
+        - [ 0.0, -1.0,  0.0,  0.0]
+        - [ 0.0,  0.0, -1.0,  0.0]
+        - [ 0.0,  0.0,  0.0,  1.0]
+      obj_tform4x4:
+        - [ 0.0,  0.0,  1.0,  0.0]
+        - [ 0.0,  1.0,  0.0,  0.0]
+        - [-1.0,  0.0,  0.0,  0.0]
+        - [ 0.0,  0.0,  0.0,  1.0]
 
     refine:
       enabled: false # true
