@@ -4,7 +4,9 @@ defaults:
   
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
-# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a 
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
 
 # Each sample is an ObjectPair whose src/trgt objects are FrameObjects
@@ -29,7 +31,7 @@ task:
 
 eval:
   batch_size: 4
-  num_workers: 4
+  num_workers: 0 # 0 for first time preprocessing 
   qualit_log_batches: 1   # 0 = no qualit renders; N = render first N batches only
 
 wandb:

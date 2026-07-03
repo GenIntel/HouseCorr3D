@@ -26,6 +26,7 @@ _REGISTRY_METHODS: dict[str, type["Method"]] = {}
 _CLASS_TO_MODULE: dict[str, str] = {
     "DefaultMethod":        "housecorr3dv2.method.default.method",
     "FunctionalMapsMethod": "housecorr3dv2.method.functional_maps.method",
+    "GeCoMethod":           "housecorr3dv2.method.geco.method",
     "MorpheusMethod":       "housecorr3dv2.method.morpheus.method",
 }
 

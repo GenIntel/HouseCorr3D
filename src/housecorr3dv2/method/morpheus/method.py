@@ -16,6 +16,10 @@ logger = logging.getLogger(__name__)
 
 _FRAME_INPUTS = ("rgb", "depth", "depth_mask", "fo_mask", "cam_intr4x4", "category")
 
+# NCDS side length: mesh verts are normalised so the max object extent spans this.
+# Used to scale predicted (normalised) mesh verts into metric space via size3d.
+_OBJ_SIZE_NCDS = 2.0
+
 
 def _eval_angle(expr) -> float:
     """Evaluate a math expression string like 'math.pi * 2'."""
@@ -77,6 +81,7 @@ class MorpheusMethod(Method):
         checkpoints_cats: Optional[dict] = None,
         train: Optional[dict] = None,
         train_dataset: Optional[dict] = None,
+        obj_gl_tform4x4_obj_morpheus: Optional[list] = None,
         device: str = "cuda:0",
         **kwargs,
     ):
@@ -135,10 +140,19 @@ class MorpheusMethod(Method):
         self.pose_est_refine_cfg = pose_estimator.get("refine", {})
 
         self.pose_model: Optional[OD3D_Model] = None
-        if self.pose_est_method == "model" and "model" in pose_estimator:
+        # Note: `method: model` with the `model:` block commented out (oracle mode)
+        # leaves pose_estimator["model"] as None → keep pose_model None and use GT pose.
+        if self.pose_est_method == "model" and pose_estimator.get("model") is not None:
             self.pose_model = OD3D_Model.create_from_config(
                 OmegaConf.create(dict(pose_estimator["model"]))
             )
+
+        # obj_gl ← obj_morpheus: maps the DMTet mesh frame → canonical (GL) object
+        # frame; applied to the predicted mesh before placing it in camera space.
+        self.obj_gl_tform4x4_obj_morpheus = (
+            torch.tensor(obj_gl_tform4x4_obj_morpheus, dtype=torch.float32, device=device)
+            if obj_gl_tform4x4_obj_morpheus is not None else None
+        )
 
         # ── training config ─────────────────────────────────────────────────
         self.train_cfg = dict(train) if train else {}
@@ -207,16 +221,40 @@ class MorpheusMethod(Method):
                     except Exception as e:
                         logger.warning(f"MorpheusMethod: {prefix[:-1]} load failed for '{cat}': {e}")
 
-                # Clutter feature from meshes_feats
+                # Full meshes state from meshes_feats: DMTet geometry (sdf_coordmlps),
+                # vertex feature bank (feat_coordmlps), _feat_clutter, deform net, …
+                # Loading only _feat_clutter would leave the SDF at init → sphere mesh.
                 meshes_feats = ckpt.get("meshes_feats", {})
-                if "_feat_clutter" in meshes_feats and hasattr(self.meshes, "_feat_clutter"):
+                if meshes_feats:
                     try:
-                        self.meshes._feat_clutter.data.copy_(
-                            meshes_feats["_feat_clutter"].to(self.device)
+                        missing, unexpected = self.meshes.load_state_dict(
+                            meshes_feats, strict=False
                         )
-                        logger.info(f"MorpheusMethod: loaded _feat_clutter from NeMo ckpt for '{cat}'")
+                        self.meshes.to(self.device)
+                        if unexpected:
+                            logger.debug(f"MorpheusMethod: unexpected meshes keys for '{cat}': {unexpected}")
+                        if missing:
+                            logger.debug(f"MorpheusMethod: missing meshes keys for '{cat}': {missing}")
+                        # Verts/faces/feats are cached from marching tets at init;
+                        # re-extract them from the freshly loaded SDF / feat MLPs.
+                        if hasattr(self.meshes, "update_verts"):
+                            self.meshes.update_verts()
+                            # Rotate the predicted mesh from the DMTet (obj_morpheus)
+                            # frame into the canonical GL object frame, so every
+                            # consumer (render_batch overlay, pred_mesh, batch.meshes,
+                            # pose scoring) operates on obj_gl verts.
+                            if self.obj_gl_tform4x4_obj_morpheus is not None:
+                                from o3b.cv.geometry.transform import transf3d_broadcast
+                                _T = self.obj_gl_tform4x4_obj_morpheus.to(
+                                    device=self.meshes.verts.device,
+                                    dtype=self.meshes.verts.dtype,
+                                )
+                                self.meshes.verts = transf3d_broadcast(
+                                    self.meshes.verts.detach(), _T
+                                )
+                        logger.info(f"MorpheusMethod: loaded meshes_feats from NeMo ckpt for '{cat}'")
                     except Exception as e:
-                        logger.warning(f"MorpheusMethod: _feat_clutter load failed for '{cat}': {e}")
+                        logger.warning(f"MorpheusMethod: meshes_feats load failed for '{cat}': {e}")
             else:
                 logger.warning(
                     f"MorpheusMethod: unrecognised checkpoint format for '{cat}' "
@@ -518,11 +556,9 @@ class MorpheusMethod(Method):
                 gt_poses = getattr(batch, f"{prefix}cam_tform4x4_obj_ncds", None)
                 oracle_pose = gt_poses[b].to(self.device).detach() if gt_poses is not None else torch.eye(4, device=self.device)
                 pred_poses.append(oracle_pose)
-                gt_bbox = getattr(batch, f"{prefix}cam_bbox3d", None)
-                if gt_bbox is not None:
-                    pred_sizes.append(gt_bbox[b].to(self.device))
-                else:
-                    pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))
+                # obj_size3d must be a (3,) per-axis extent (used by the bbox builder),
+                # so use the mesh range like the sampling paths — not cam_bbox3d (8,3).
+                pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))
                 continue
             elif self.pose_est_method == "sample_nn_pnp":
                 # dense NN correspondences → EPnP as the initial pose estimator
@@ -561,6 +597,28 @@ class MorpheusMethod(Method):
                 for b in range(B)
             ]
             setattr(batch, f"{prefix}meshes", meshes_list)
+
+        # Predicted mesh per sample, for camera-space 3-D viz.  Verts are already in
+        # the canonical GL object frame: obj_gl_tform4x4_obj_morpheus is applied to
+        # self.meshes.verts right after checkpoint loading / update_verts in
+        # _load_checkpoints, so no per-sample rotation is needed here.
+        # Verts stay in normalised (ncds) space: pred_cam_tform4x4_obj is the NCDS
+        # pose (cam ← obj_ncds), so it maps normalised verts straight to camera
+        # space.  (If the pose is ever switched to metric, scale verts here by
+        # max(size3d) / _OBJ_SIZE_NCDS to match.)
+        try:
+            from o3b.data.datatypes.mesh import Mesh as _Mesh
+            pred_mesh_list = []
+            for b in range(B):
+                cat_id  = int(category[b]) if category is not None else 0
+                cat_nm  = self.categories[cat_id] if cat_id < len(self.categories) else None
+                cat_idx = self.cat_to_idx.get(cat_nm, 0) if cat_nm else 0
+                verts = self.meshes.get_verts_with_mesh_id(cat_idx).float().detach().cpu()  # (V,3) obj_gl (ncds)
+                faces = self.meshes.get_faces_with_mesh_id(cat_idx).long().detach().cpu()   # (F,3)
+                pred_mesh_list.append(_Mesh(verts=verts, faces=faces))
+            setattr(batch, f"{prefix}pred_mesh", pred_mesh_list)
+        except Exception as e:
+            logger.warning(f"MorpheusMethod: pred_mesh build failed ({prefix}): {e}")
 
     # ── qualitative: render sampled poses ─────────────────────────────────
 
@@ -639,6 +697,8 @@ class MorpheusMethod(Method):
         from o3b.cv.geometry.objects3d.objects3d import PROJECT_MODALITIES
 
         H, W = int(rgb.shape[-2]), int(rgb.shape[-1])
+        # cam_tform4x4_obj is stored in the OpenGL convention; render_batch(opengl=True)
+        # converts it to the OpenCV convention its rasterizer expects.
         try:
             with torch.no_grad():
                 mods2d = self.meshes.render_batch(
@@ -647,6 +707,7 @@ class MorpheusMethod(Method):
                     imgs_sizes=torch.tensor([H, W], device=self.device),
                     objects_ids=torch.tensor([cat_idx], device=self.device),
                     modalities=[PROJECT_MODALITIES.MASK],
+                    opengl=True,
                 )
         except Exception as e:
             logger.warning(f"MorpheusMethod: mesh render failed: {e}")

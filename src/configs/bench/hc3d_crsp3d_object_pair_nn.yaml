@@ -2,6 +2,14 @@ defaults:
   - platform: default
   - dataset: hc3d
 
+
+# o3b bench run -b hc3d_crsp3d_object_pair_nn
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_dm
+
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/fm
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm
+#  o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/geco.yaml
 #platform:
 #  deps:
 #    - diff3f     # available: densematcher, diff3f
@@ -15,6 +23,7 @@ task:
 
 eval:
   batch_size: 4
+  num_workers: 0   # serial loading: extract/cache mesh features one object at a time
 
 wandb:
   project: hc3d_eval
@@ -29,6 +38,7 @@ dataset:
 
   categories:       # null = all categories; list strings to restrict, e.g.:
     - hair_dryer
+    #- toy_animals
     # - mug
 
   object_modalities:
@@ -39,7 +49,7 @@ dataset:
     - verts3d
     - verts3d_feats
 
-  obj_tform4x4:
+  obj_gl_tform4x4_obj_raw:
   - [ 0.00000,  0.00000,  1.00000,  0.00000]
   - [ 0.00000,  1.00000,  0.00000,  0.00000]
   - [-1.00000, -0.00000, -0.00000,  0.00000]

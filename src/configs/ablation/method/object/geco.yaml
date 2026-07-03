@@ -1,0 +1,44 @@
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/geco.yaml
+# GeCo: "Fast Globally Optimal and Geometrically Consistent 3D Shape Matching"
+# (Roetzer & Bernard, ICCV 2025), https://github.com/paul0noah/geco
+# Requires: pip install gurobipy libigl "git+https://github.com/paul0noah/GeCo"
+# Note: gurobi needs a license for larger models (free academic licenses exist);
+# the pip-bundled trial license only solves small problems.
+
+method:
+  class_name: GeCoMethod
+
+  # Computes a geometrically consistent src->trgt matching per mesh pair and
+  # forwards it as features for the downstream NN task:
+  #   src_coords — src vertex -> its own 3D coordinates, trgt vertex -> the
+  #                coordinates of its GeCo-matched src vertex (dense, 3-dim)
+  #   onehot     — src vertex -> onehot(matched trgt vertex), trgt vertex ->
+  #                onehot(j); unmatched src vertices are masked out
+  encoding: src_coords
+
+  lp_relax: true         # LP relaxation (fast) instead of exact binary ILP
+  resolve_coupling: true
+  max_depth: 2
+  time_limit: 300        # solver time limit per mesh pair, seconds; on solver
+                         # failure/timeout the pair falls back to feature-NN matching
+
+  # gurobi = reference solver, needs a license for non-trivial model sizes
+  #          (falls back to highs when the license rejects the model)
+  # highs  = scipy's open-source LP/MILP solver, no license needed
+  solver: highs
+
+  # GeCo's product-graph LP is only tractable on coarse meshes (the reference
+  # matches ~100-face shapes): meshes are decimated to num_faces before matching
+  # and the map is lifted back to full resolution via nearest vertices.
+  # null = match at full resolution (slow/infeasible for large meshes)
+  num_faces: 200
+
+  # per-vertex feature dissimilarity fed into the product graph:
+  #   robust — Barron robust loss summed over feature dims (Spider-Match default)
+  #   l2     — plain Euclidean distance
+  feature_loss: robust
+  robust_alpha: 2.0
+  robust_scale: 0.3
+
+  gurobi_params: null    # optional extra gurobi params, e.g. {Threads: 8}
+  verbose: false
