@@ -7,65 +7,31 @@ from typing import Optional
 
 import numpy as np
 
-
-def _robust_lossfun(x: np.ndarray, alpha: float, scale: float) -> np.ndarray:
-    """Barron's general robust loss (as used by Spider-Match's utils.misc)."""
-    sq = np.square(x / scale)
-    if alpha == 2:
-        return 0.5 * sq
-    if alpha == 0:
-        return np.log1p(0.5 * sq)
-    if alpha == -np.inf:
-        return 1 - np.exp(-0.5 * sq)
-    b = abs(alpha - 2)
-    return (b / alpha) * (np.power(sq / b + 1.0, 0.5 * alpha) - 1.0)
+from housecorr3dv2.method.mesh_match_utils import (  # noqa: F401
+    decimate_mesh,
+    dedupe_point_map,
+    feature_difference_matrix,
+    orient_outward,
+)
 
 
-def feature_difference_matrix(
-    feat_x: np.ndarray,
-    feat_y: np.ndarray,
-    loss: str = "robust",
-    robust_alpha: float = 2.0,
-    robust_scale: float = 0.3,
-) -> np.ndarray:
-    """(n_x, n_y) per-vertex feature dissimilarities between two meshes."""
-    assert loss in ("robust", "l2")
-    diff = feat_x[:, None, :] - feat_y[None, :, :]  # (n_x, n_y, F)
-    if loss == "l2":
-        return np.linalg.norm(diff, axis=2)
-    return _robust_lossfun(diff, alpha=robust_alpha, scale=robust_scale).sum(axis=2)
+def _solve_gurobi(
+    E, A, RHS, lp_relax, time_limit, gurobi_params, gurobi_env_params, license_file, verbose
+):
+    import os
 
-
-def decimate_mesh(verts: np.ndarray, faces: np.ndarray, num_faces: int):
-    """Weld duplicates, drop unreferenced verts, and decimate to ~num_faces.
-
-    Returns (verts_d, faces_d, birth_idx) with birth_idx mapping each decimated
-    vertex to an index of the original verts array.
-    """
-    import igl
-
-    v = np.asarray(verts, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    orig_idx = np.arange(v.shape[0])
-
-    # weld duplicate vertices so edge collapses see a connected surface
-    sv, svi, svj, sf = igl.remove_duplicate_vertices(v, f, epsilon=1e-7)
-    v, f, orig_idx = sv, sf, orig_idx[svi]
-
-    rv, rf, ri, rj = igl.remove_unreferenced(v, f)
-    v, f, orig_idx = rv, rf, orig_idx[rj]
-
-    if f.shape[0] > num_faces:
-        u, g, j, i = igl.decimate(v, np.ascontiguousarray(f, dtype=np.int32), num_faces)
-        v, f, orig_idx = u, g, orig_idx[i]
-    return v, f.astype(np.int64), orig_idx
-
-
-def _solve_gurobi(E, A, RHS, lp_relax, time_limit, gurobi_params, verbose):
     import gurobipy as gp
     from gurobipy import GRB
 
+    if license_file:
+        # picked up by gurobipy when the Env starts; a plain gurobi.lic file
+        os.environ["GRB_LICENSE_FILE"] = license_file
+
     env = gp.Env(empty=True)
+    # WLS / cloud credentials (WLSACCESSID, WLSSECRET, LICENSEID) or any other
+    # env-level param must be set before start()
+    for k, v in (gurobi_env_params or {}).items():
+        env.setParam(k, v)
     if not verbose:
         env.setParam("OutputFlag", 0)
     env.start()
@@ -127,6 +93,8 @@ def compute_geco_matching(
     time_limit: float = 3600.0,
     solver: str = "highs",
     gurobi_params: Optional[dict] = None,
+    gurobi_env_params: Optional[dict] = None,
+    gurobi_license_file: Optional[str] = None,
     verbose: bool = False,
 ) -> np.ndarray:
     """Geometrically consistent matching of mesh X onto mesh Y via GeCo.
@@ -135,6 +103,10 @@ def compute_geco_matching(
     solver: "gurobi" (reference, needs a license for non-trivial model sizes) or
             "highs" (scipy's open-source LP/MILP solver). gurobi falls back to
             highs when the license rejects the model.
+    gurobi_env_params: WLS/cloud credentials (WLSACCESSID, WLSSECRET, LICENSEID)
+            or other environment-level params, applied before the gurobi
+            environment starts.
+    gurobi_license_file: path to a gurobi.lic file; sets GRB_LICENSE_FILE.
 
     Returns:
         point_map: (M, 2) int array of unique [x_idx, y_idx] pairs (a vertex may
@@ -153,16 +125,7 @@ def compute_geco_matching(
     feature_difference = np.asarray(feature_difference, dtype=np.float64)
 
     # product graph: surface cycles on X, (bidirectional) edges on Y
-    if hasattr(igl, "orient_outward"):
-        fx, _ = igl.orient_outward(vx, fx, np.ones_like(fx)[:, 0])
-    else:
-        # libigl >= 2.6 dropped orient_outward: orient consistently, then flip
-        # globally if the signed volume says the normals point inward
-        fx, _ = igl.bfs_orient(fx)
-        fx = np.ascontiguousarray(fx, dtype=np.int32)
-        v0, v1, v2 = vx[fx[:, 0]], vx[fx[:, 1]], vx[fx[:, 2]]
-        if np.einsum("ij,ij->", v0, np.cross(v1, v2)) < 0:
-            fx = np.ascontiguousarray(fx[:, [0, 2, 1]])
+    fx = orient_outward(vx, fx)
     ey = igl.edges(fy)
     ey = np.row_stack((ey, ey[:, [1, 0]]))
     ex = get_surface_cycles(fx)
@@ -179,7 +142,10 @@ def compute_geco_matching(
     A = sp.csr_matrix((V.flatten(), (I.flatten(), J.flatten())), shape=(RHS.shape[0], E.shape[0]))
     if solver == "gurobi":
         try:
-            result_vec = _solve_gurobi(E, A, RHS, lp_relax, time_limit, gurobi_params, verbose)
+            result_vec = _solve_gurobi(
+                E, A, RHS, lp_relax, time_limit,
+                gurobi_params, gurobi_env_params, gurobi_license_file, verbose,
+            )
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning(
@@ -191,11 +157,3 @@ def compute_geco_matching(
 
     # point map is [indices_in_x, corresponding_indices_in_y]
     return np.unique(product_space[result_vec > 0.5, :-1][:, [0, 2]], axis=0)
-
-
-def dedupe_point_map(point_map: np.ndarray, feature_difference: np.ndarray, axis: int = 0) -> np.ndarray:
-    """Keep one (lowest feature-cost) pair per x vertex (axis=0) or y vertex (axis=1)."""
-    cost = feature_difference[point_map[:, 0], point_map[:, 1]]
-    point_map = point_map[np.lexsort((point_map[:, axis], cost))]
-    _, idx = np.unique(point_map[:, axis], return_index=True)
-    return point_map[idx, :]

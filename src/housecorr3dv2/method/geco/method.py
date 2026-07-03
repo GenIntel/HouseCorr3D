@@ -40,6 +40,8 @@ class GeCoMethod(Method):
         robust_alpha: float = 2.0,
         robust_scale: float = 0.3,
         gurobi_params: Optional[dict] = None,
+        gurobi_env_params: Optional[dict] = None,
+        gurobi_license_file: Optional[str] = None,
         verbose: bool = False,
         **kwargs,
     ):
@@ -60,6 +62,8 @@ class GeCoMethod(Method):
         self.robust_alpha = robust_alpha
         self.robust_scale = robust_scale
         self.gurobi_params = dict(gurobi_params) if gurobi_params is not None else None
+        self.gurobi_env_params = dict(gurobi_env_params) if gurobi_env_params is not None else None
+        self.gurobi_license_file = gurobi_license_file
         self.verbose = verbose
 
     def forward(self, batch, return_qualit: bool = False):
@@ -145,6 +149,8 @@ class GeCoMethod(Method):
                     time_limit=self.time_limit,
                     solver=self.solver,
                     gurobi_params=self.gurobi_params,
+                    gurobi_env_params=self.gurobi_env_params,
+                    gurobi_license_file=self.gurobi_license_file,
                     verbose=self.verbose,
                 )  # (M, 2) [src_idx, trgt_idx] on the (decimated) meshes
             except Exception as exc:

@@ -88,19 +88,19 @@ method:
 
     # model: uncomment and set method: model to use a pose model
     model:
-      # class_name: GenPose2
-      # genpose2_fpath: checkpoints/genpose2
-      # depth_normalize: true
-      # cam_tform4x4_cam_raw:
-      #   - [ 1.0,  0.0,  0.0,  0.0]
-      #   - [ 0.0, -1.0,  0.0,  0.0]
-      #   - [ 0.0,  0.0, -1.0,  0.0]
-      #   - [ 0.0,  0.0,  0.0,  1.0]
-      # obj_gl_tform4x4_obj_gp2:
-      #   - [ 0.0,  0.0,  1.0,  0.0]
-      #   - [ 0.0,  1.0,  0.0,  0.0]
-      #   - [-1.0,  0.0,  0.0,  0.0]
-      #   - [ 0.0,  0.0,  0.0,  1.0]
+      class_name: GenPose2
+      genpose2_fpath: checkpoints/genpose2
+      depth_normalize: true
+      cam_tform4x4_cam_raw:
+        - [ 1.0,  0.0,  0.0,  0.0]
+        - [ 0.0, -1.0,  0.0,  0.0]
+        - [ 0.0,  0.0, -1.0,  0.0]
+        - [ 0.0,  0.0,  0.0,  1.0]
+      obj_gl_tform4x4_obj_gp2:
+        - [ 0.0,  0.0,  1.0,  0.0]
+        - [ 0.0,  1.0,  0.0,  0.0]
+        - [-1.0,  0.0,  0.0,  0.0]
+        - [ 0.0,  0.0,  0.0,  1.0]
 
     refine:
       enabled: false # true

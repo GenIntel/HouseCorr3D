@@ -587,6 +587,8 @@ class MorpheusMethod(Method):
 
         setattr(batch, f"{prefix}pred_cam_tform4x4_obj", pred_cam_tform4x4_obj)
         setattr(batch, f"{prefix}pred_obj_size3d", pred_obj_size3d)
+        # L2-normalised feature maps for downstream featmap-correspondence eval/viz
+        setattr(batch, f"{prefix}featmap", featmap_b.detach().cpu())
 
         # Write per-sample mesh list for downstream tasks
         if category is not None:

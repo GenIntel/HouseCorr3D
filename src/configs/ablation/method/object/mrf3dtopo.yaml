@@ -1,0 +1,72 @@
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mrf3dtopo.yaml
+# sm-mrf: "Fast Markov Random Field Optimisation for Topologically Noisy 3D
+# Shape Matching" (Roetzer, Thunberg, Lähner & Bernard, CVPR 2026),
+# https://github.com/paul0noah/sm-mrf
+# Requires: pip install --no-build-isolation "git+ssh://git@github.com/paul0noah/sm-mrf.git"
+# (needs push access to the private repo; CMake >= 3.16, C++17 compiler)
+
+method:
+  class_name: MRF3DTopoMethod
+
+  # Computes a topology-robust src->trgt matching per mesh pair (triangle-wise
+  # MRF / graph-cut) and forwards it as features for the downstream NN task:
+  #   src_nocs_coords — src vertex -> its own local NOCS coordinates (via
+  #                     obj_ncds0c_tform4x4_obj); trgt vertex -> the NOCS
+  #                     coordinates of its MRF-matched src vertex (dense, 3-dim)
+  #   onehot          — src vertex -> onehot(matched trgt vertex), trgt vertex
+  #                     -> onehot(j); unmatched src vertices are masked out
+  encoding: src_nocs_coords
+
+  # sm-mrf's label space grows with mesh resolution: meshes are decimated to
+  # num_faces before matching and the map is lifted back to full resolution
+  # via nearest vertices. null = match at full resolution (label space can
+  # explode for large meshes)
+  num_faces: 1200 # 200→0.2s, 800→4.6s, 1200→14.2s, 1400→oom?  
+
+  # pairwise (smoothness) cost mode:
+  #   geodist_max — max geodesic distance between shared vertices (default)
+  #   geodist     — sum of geodesic distances between shared vertices
+  #   l2dist_max / l2dist — L2 analogues of the above
+  #   single_l2 / multi_l2 / multi_so3 / multi_se3 / geodist_so3 — see sm-mrf README
+  cost_mode: geodist_max
+
+  # Algorithm: 0=swap, 1=alpha-expansion, 5=custom expansion with adaptive
+  # cycles (default). Note: algorithm 0/1 are known to segfault on some
+  # platforms (upstream GCO issue) — keep the default unless you've verified it.
+  algorithm: 5
+
+  smooth_weight: 1000.0              # pairwise term weight
+  unary_weight: 1.0                  # data term weight
+  smooth_scale_before_robust: 0.1    # scale pairwise cost before robust loss
+  robust_cost: 8                     # 0=none, 1=log, 2-7=thresholds, 8=auto (default)
+
+  # target-side label space (candidate triangles per source triangle)
+  lable_space_cycle_size: 4          # max cycle length for triangle extraction
+  lable_space_angle_thres: 1.0471975511965976  # pi/3, orientation threshold
+  lable_space_degenerate: true       # allow matching to target edges/vertices
+
+  set_initial_lables: 4              # 0=none,1=min-cost,2/3=non-degenerate,4=tri-neighbours (default)
+  same_label_cost: 0.0
+  label_order: 0                     # 0 no order,1 random,2 degenerate last,3 mincost,4 alternating
+  glue_solution: true                # glue per-source-triangle result into per-vertex map
+  max_iter: null                     # null = run until convergence (default)
+
+  # per-vertex feature dissimilarity fed into the MRF data term:
+  #   robust — Barron robust loss summed over feature dims (Spider-Match default)
+  #   l2     — plain Euclidean distance
+  #   rank   — mutual nearest-neighbour rank cost: cost[i,j] = max(rank of j
+  #            among i's neighbours, rank of i among j's neighbours), where
+  #            rank 1 = nearest neighbour (L2). A true correspondence is cheap
+  #            only if it is close to the mutual nearest neighbour in both
+  #            directions, which is robust to a globally miscalibrated feature
+  #            scale (unlike robust/l2, which operate on raw distances).
+  feature_loss: rank # robust
+  robust_alpha: 2.0
+  robust_scale: 0.3
+
+  # rank-loss only: cap the rank cost at rank_cap_fraction * max(n_src, n_trgt)
+  # and divide by max(n_src, n_trgt), giving values in [0, rank_cap_fraction]
+  # instead of raw ranks up to max(n_src, n_trgt). null = use raw ranks.
+  rank_cap_fraction: 0.1
+
+  verbose: false   # sm_gco logs verbosely to stdout when true
