@@ -3,7 +3,7 @@ defaults:
   - dataset: hc3d_frame_object_pair
   
 
-# o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40
+# o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40 --remote
 
 # o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40
 
