@@ -1,4 +1,5 @@
 
 dataset:
+  category: "bread"
   categories:
-    - bread
+    - ${category}

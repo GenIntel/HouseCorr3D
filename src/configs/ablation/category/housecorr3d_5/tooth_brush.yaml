@@ -1,4 +1,5 @@
 
 dataset:
+  category: "tooth_brush"
   categories:
-    - tooth_brush
+    - ${category}

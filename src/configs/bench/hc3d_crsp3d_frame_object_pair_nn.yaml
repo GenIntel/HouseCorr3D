@@ -49,8 +49,8 @@ dataset:
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
   frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
 
-  filter_count_max: 1000 # per category if categories is applied
-
+  filter_count_max: 100 # per category if categories is applied
+  
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
   #   cross   → every view of A with every view of B  (~n_views^2)

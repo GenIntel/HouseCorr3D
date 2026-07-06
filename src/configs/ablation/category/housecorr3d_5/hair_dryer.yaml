@@ -1,4 +1,5 @@
 
 dataset:
+  category: "hair_dryer"
   categories:
-    - hair_dryer
+    - ${category}
