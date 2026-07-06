@@ -18,6 +18,8 @@ TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
 INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
 INSTALL_GENPOSE2="${INSTALL_GENPOSE2:-false}"
+INSTALL_GECO="${INSTALL_GECO:-false}"
+INSTALL_MRF3DTOPO="${INSTALL_MRF3DTOPO:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
 export CUDA_HOME="${PATH_CUDA}"
@@ -164,6 +166,29 @@ if [ "${INSTALL_GENPOSE2}" = "true" ] || [ "${INSTALL_GENPOSE2}" = "True" ]; the
     # above, but it requires OpenEXR headers: `apt-get install openexr`).
     echo "--- pip install pointnet2 (CUDA ops for GenPose2) ---"
     pip install --no-build-isolation "${GENPOSE2_DIR}/pointnet2"
+fi
+
+
+if [ "${INSTALL_GECO}" = "true" ] || [ "${INSTALL_GECO}" = "True" ]; then
+    # GeCo: "Fast Globally Optimal and Geometrically Consistent 3D Shape
+    # Matching" (Roetzer & Bernard, ICCV 2025), https://github.com/paul0noah/geco
+    # Note: gurobi needs a license for larger models (free academic licenses
+    # exist); the pip-bundled trial license only solves small problems. Without
+    # a license, GeCoMethod falls back to the open-source scipy HiGHS solver.
+    echo "--- pip install geco deps ---"
+    pip install gurobipy libigl "git+https://github.com/paul0noah/GeCo"
+fi
+
+
+if [ "${INSTALL_MRF3DTOPO}" = "true" ] || [ "${INSTALL_MRF3DTOPO}" = "True" ]; then
+    # sm-mrf: "Fast Markov Random Field Optimisation for Topologically Noisy 3D
+    # Shape Matching" (Roetzer, Thunberg, Lähner & Bernard, CVPR 2026),
+    # https://github.com/paul0noah/sm-mrf
+    # Needs push access to the private repo (SSH key on this host), CMake
+    # >= 3.16 and a C++17 compiler.
+    echo "--- pip install sm-mrf (MRF3DTopoMethod) ---"
+    pip install libigl
+    pip install --no-build-isolation "git+ssh://git@github.com/paul0noah/sm-mrf.git"
 fi
 
 echo "=== setup complete ==="

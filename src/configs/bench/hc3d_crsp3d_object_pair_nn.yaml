@@ -9,7 +9,12 @@ defaults:
 
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/fm
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm
-#  o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/geco.yaml
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/geco.yaml
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mrf3dtopo.yaml
+
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mrf3dtopo.yaml,category/housecorr3d_5
+
+#  o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml
 #platform:
 #  deps:
 #    - diff3f     # available: densematcher, diff3f

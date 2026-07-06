@@ -82,6 +82,7 @@ class MorpheusMethod(Method):
         train: Optional[dict] = None,
         train_dataset: Optional[dict] = None,
         obj_gl_tform4x4_obj_morpheus: Optional[list] = None,
+        instance_deform_net: Optional[dict] = None,
         device: str = "cuda:0",
         **kwargs,
     ):
@@ -153,6 +154,20 @@ class MorpheusMethod(Method):
             torch.tensor(obj_gl_tform4x4_obj_morpheus, dtype=torch.float32, device=device)
             if obj_gl_tform4x4_obj_morpheus is not None else None
         )
+
+        # ── instance deformation head (NeMo inst_def6d) ─────────────────────
+        # head = CoordMLP (pts + latent → 6D affine per vert); head.resnet encodes
+        # the backbone featmap → 256-d latent.  Keys match the NeMo checkpoint
+        # (meshes_feats.instance_deform_net.head.{nets,resnet}.*).
+        self.instance_deform_head = None
+        self.instance_deform_affine = True
+        idn_cfg = dict(instance_deform_net) if instance_deform_net else None
+        if idn_cfg and idn_cfg.get("enabled", True):
+            from o3b.model.model import build_model as _build_model
+            head = _build_model(OmegaConf.create(dict(idn_cfg["head"])))
+            head.resnet = _build_model(OmegaConf.create(dict(idn_cfg["resnet"])))
+            self.instance_deform_head = head.to(device).eval()
+            self.instance_deform_affine = bool(idn_cfg.get("affine", True))
 
         # ── training config ─────────────────────────────────────────────────
         self.train_cfg = dict(train) if train else {}
@@ -239,6 +254,9 @@ class MorpheusMethod(Method):
                         # re-extract them from the freshly loaded SDF / feat MLPs.
                         if hasattr(self.meshes, "update_verts"):
                             self.meshes.update_verts()
+                            # Keep the raw DMTet-frame verts: the instance deform
+                            # net was trained on obj_morpheus coordinates.
+                            self._verts_obj_morpheus = self.meshes.verts.detach().clone()
                             # Rotate the predicted mesh from the DMTet (obj_morpheus)
                             # frame into the canonical GL object frame, so every
                             # consumer (render_batch overlay, pred_mesh, batch.meshes,
@@ -252,6 +270,29 @@ class MorpheusMethod(Method):
                                 self.meshes.verts = transf3d_broadcast(
                                     self.meshes.verts.detach(), _T
                                 )
+
+                        # Instance deformation head weights (CoordMLP + resnet encoder)
+                        if self.instance_deform_head is not None:
+                            _prefix = "instance_deform_net.head."
+                            idn_sd = OrderedDict(
+                                (k[len(_prefix):], v) for k, v in meshes_feats.items()
+                                if k.startswith(_prefix)
+                            )
+                            if idn_sd:
+                                try:
+                                    missing, unexpected = self.instance_deform_head.load_state_dict(
+                                        idn_sd, strict=False,
+                                    )
+                                    self.instance_deform_head.to(self.device)
+                                    if missing:
+                                        logger.warning(f"MorpheusMethod: instance_deform missing keys for '{cat}': {missing}")
+                                    if unexpected:
+                                        logger.debug(f"MorpheusMethod: instance_deform unexpected keys for '{cat}': {unexpected}")
+                                    logger.info(f"MorpheusMethod: loaded instance_deform_net from NeMo ckpt for '{cat}'")
+                                except Exception as e:
+                                    logger.warning(f"MorpheusMethod: instance_deform load failed for '{cat}': {e}")
+                            else:
+                                logger.warning(f"MorpheusMethod: no instance_deform_net keys in ckpt for '{cat}'")
                         logger.info(f"MorpheusMethod: loaded meshes_feats from NeMo ckpt for '{cat}'")
                     except Exception as e:
                         logger.warning(f"MorpheusMethod: meshes_feats load failed for '{cat}': {e}")
@@ -281,9 +322,23 @@ class MorpheusMethod(Method):
 
     def _extract_featmap(self, rgb: torch.Tensor) -> torch.Tensor:
         """Extract L2-normalised feature map from RGB image via self.model."""
+        return self._extract_featmaps(rgb)[0]
+
+    def _extract_featmaps(self, rgb: torch.Tensor):
+        """Run the sequential model, returning (final L2-normalised featmap,
+        backbone featmap).  The backbone featmap conditions the instance
+        deformation head."""
+        from o3b.model.sequential.model import SequentialModel
         frames_gt = SimpleNamespace(rgb=rgb.to(self.device))
-        _, frames_pred = self.model.forward(frames_gt=frames_gt)
-        return F.normalize(frames_pred.featmap, dim=1)
+        frames_pred = None
+        backbone_fm = None
+        models = (list(self.model.models)
+                  if isinstance(self.model, SequentialModel) else [self.model])
+        for i, m in enumerate(models):
+            frames_gt, frames_pred = m.forward(frames_gt=frames_gt, frames_pred=frames_pred)
+            if i == 0:
+                backbone_fm = frames_pred.featmap
+        return F.normalize(frames_pred.featmap, dim=1), backbone_fm
 
     # ── pose estimation helpers ────────────────────────────────────────────
 
@@ -520,7 +575,42 @@ class MorpheusMethod(Method):
         img_h, img_w = rgb.shape[-2], rgb.shape[-1]
 
         with torch.set_grad_enabled(False):
-            featmap_b = self._extract_featmap(rgb.to(self.device))  # (B, F, H_f, W_f)
+            featmap_b, backbone_fm = self._extract_featmaps(rgb.to(self.device))  # (B, F, Hf, Wf), (B, Fb, Hf, Wf)
+
+        # ── instance deformation: per-image 6D affine per vertex (NeMo inst_def6d) ─
+        # deformed verts computed in the DMTet (obj_morpheus) frame the net was
+        # trained on, then rotated into the canonical GL frame.
+        deformed_verts_gl = None  # (B, V, 3)
+        if (self.instance_deform_head is not None
+                and getattr(self, "_verts_obj_morpheus", None) is not None):
+            try:
+                with torch.no_grad():
+                    from o3b.cv.geometry.transform import transf3d_broadcast as _t3d_
+                    # latent from the backbone featmap via the resnet encoder
+                    rp = SimpleNamespace(featmap=backbone_fm, feat=None)
+                    _, rp = self.instance_deform_head.resnet.forward(frames_gt=rp, frames_pred=rp)
+                    latent = rp.feat  # (B, 256)
+                    verts_m = self._verts_obj_morpheus.to(self.device).float()  # (V, 3)
+                    cp = SimpleNamespace(
+                        pts3d=verts_m[None].expand(B, -1, -1),
+                        latent=latent, latent_mu=None, latent_logvar=None,
+                        feat=None, feat_mu=None, feat_logvar=None,
+                    )
+                    _, cp = self.instance_deform_head.forward(frames_gt=cp, frames_pred=cp)
+                    out6d = cp.feat  # (B, V, 6)
+                    if self.instance_deform_affine:
+                        deformed_m = (out6d[..., :3] + 1.0) * verts_m[None] + out6d[..., 3:]
+                    else:
+                        deformed_m = verts_m[None] + out6d[..., :3]
+                    if self.obj_gl_tform4x4_obj_morpheus is not None:
+                        deformed_verts_gl = _t3d_(
+                            deformed_m, self.obj_gl_tform4x4_obj_morpheus.float(),
+                        )
+                    else:
+                        deformed_verts_gl = deformed_m
+            except Exception as e:
+                logger.warning(f"MorpheusMethod: instance deform failed ({prefix}): {e}")
+                deformed_verts_gl = None
 
         pred_poses = []
         pred_sizes = []
@@ -603,7 +693,9 @@ class MorpheusMethod(Method):
         # Predicted mesh per sample, for camera-space 3-D viz.  Verts are already in
         # the canonical GL object frame: obj_gl_tform4x4_obj_morpheus is applied to
         # self.meshes.verts right after checkpoint loading / update_verts in
-        # _load_checkpoints, so no per-sample rotation is needed here.
+        # _load_checkpoints, so no per-sample rotation is needed here.  When the
+        # instance deformation head is active, each sample gets its own deformed
+        # verts (computed above from the image, then rotated to obj_gl).
         # Verts stay in normalised (ncds) space: pred_cam_tform4x4_obj is the NCDS
         # pose (cam ← obj_ncds), so it maps normalised verts straight to camera
         # space.  (If the pose is ever switched to metric, scale verts here by
@@ -615,7 +707,14 @@ class MorpheusMethod(Method):
                 cat_id  = int(category[b]) if category is not None else 0
                 cat_nm  = self.categories[cat_id] if cat_id < len(self.categories) else None
                 cat_idx = self.cat_to_idx.get(cat_nm, 0) if cat_nm else 0
-                verts = self.meshes.get_verts_with_mesh_id(cat_idx).float().detach().cpu()  # (V,3) obj_gl (ncds)
+                if deformed_verts_gl is not None:
+                    # deformed verts are packed like self.meshes.verts → slice per mesh
+                    acc = getattr(self.meshes, "verts_counts_acc_from_0", None)
+                    v0 = acc[cat_idx] if acc is not None else 0
+                    v1 = acc[cat_idx + 1] if acc is not None else deformed_verts_gl.shape[1]
+                    verts = deformed_verts_gl[b, v0:v1].float().detach().cpu()        # (V,3) obj_gl (ncds), deformed
+                else:
+                    verts = self.meshes.get_verts_with_mesh_id(cat_idx).float().detach().cpu()  # (V,3) obj_gl (ncds)
                 faces = self.meshes.get_faces_with_mesh_id(cat_idx).long().detach().cpu()   # (F,3)
                 pred_mesh_list.append(_Mesh(verts=verts, faces=faces))
             setattr(batch, f"{prefix}pred_mesh", pred_mesh_list)

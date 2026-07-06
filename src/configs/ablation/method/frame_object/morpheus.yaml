@@ -42,6 +42,36 @@ method:
         normalize: true
         pad_zero: false
 
+  # instance deformation head (NeMo inst_def6d): a ResNet encodes the backbone
+  # featmap into a 256-d latent; a CoordMLP conditioned on that latent predicts a
+  # per-vertex 6D affine deformation (3 scale + 3 offset) of the DMTet mesh.
+  # Architecture must match the NeMo checkpoint (meshes_feats.instance_deform_net.head.*).
+  instance_deform_net:
+    enabled: true
+    affine: true
+    head:
+      class_name: CoordMLP
+      in_dim: 256                # latent dim from the resnet encoder
+      symmetrize: false
+      config:                    # MLP params (CoordMLP nests them under `config`)
+        num_layers: 5
+        hidden_dim: 256
+        out_dim: 6               # affine: 3 scale + 3 offset
+        dropout: 0
+    resnet:
+      class_name: ResNetHead
+      in_dim: 384                # DINOv2 ViT-S backbone featmap channels
+      block_type: bottleneck
+      conv_blocks:
+        out_conv1x1: [false, false, false, false]
+        out_dims: [256, 256, 256, 256]
+        pre_upsampling: [1, 1, 1, 1]
+        strides: [2, 2, 2, 2]
+      fully_connected:
+        out_dim: 256
+      normalize: false
+      pad_zero: false
+
   objects3d:
     class_name: DMTet
     face_blend_count: 8
