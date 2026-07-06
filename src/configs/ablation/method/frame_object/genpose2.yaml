@@ -1,4 +1,12 @@
 
+platform:
+  deps:
+    #- diff3f
+    #- genpose2
+    #- geco
+    - genpose2
+    # creates venv_py310_cu124_torch26_densematcher and installs deps there
+
 # GenPose2 predicted poses (uncomment to use):
 method:
  class_name: DefaultMethod
