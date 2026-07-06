@@ -1,6 +1,16 @@
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
 
+
+platform:
+  deps:
+    #- diff3f
+    #- genpose2
+    #- geco
+    - genpose2
+    # creates venv_py310_cu124_torch26_densematcher and installs deps there
+
+
 method:
   class_name: MorpheusMethod
   device: cuda:0
