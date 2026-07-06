@@ -14,6 +14,10 @@ defaults:
 
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
 
+
+# o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
+
+
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
 
 # Each sample is an ObjectPair whose src/trgt objects are FrameObjects

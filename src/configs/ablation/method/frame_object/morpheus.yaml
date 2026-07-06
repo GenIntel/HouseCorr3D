@@ -15,7 +15,7 @@ method:
   class_name: MorpheusMethod
   device: cuda:0
   categories:
-    - hair_dryer
+    - ${category}
 
   # obj_gl <- obj_morpheus: maps the DMTet mesh frame to the canonical (GL) object
   # frame; applied to the predicted mesh before placing it in camera space for viz.
@@ -154,7 +154,7 @@ method:
     class_name: HouseCorr3DFrame
     split: train
     categories:
-      - hair_dryer
+      - ${category}
 
   # training config — mirrors common3d.yaml train block
   train:
