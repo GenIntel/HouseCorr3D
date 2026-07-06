@@ -44,6 +44,9 @@ eval:
 wandb:
   project: hc3d_eval
 
+
+category: "hair_dryer"
+
 dataset:
   # viewpoints (frames) sampled per object instance when forming cross-instance
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
@@ -55,7 +58,6 @@ dataset:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
   #   cross   → every view of A with every view of B  (~n_views^2)
   frame_pair_view_mode: aligned
-  category: "hair_dryer"
   categories:
     - ${category}
   sharded_name: hc3d_frame_object_pair_${category}
