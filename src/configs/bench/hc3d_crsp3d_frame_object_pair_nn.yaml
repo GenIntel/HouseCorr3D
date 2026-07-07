@@ -65,5 +65,5 @@ dataset:
   categories:
     - ${category}
   sharded_name: hc3d_frame_object_pair_${category}
-  sharded_override: true
+  sharded_override: false
   #sharded_shard_size: 1000  # items per Arrow shard; lower = less peak memory during build
