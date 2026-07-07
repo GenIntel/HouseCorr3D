@@ -1,4 +1,7 @@
-
+category: "celery"
+  
 dataset:
   categories:
-    - celery
+    - ${category}
+
+

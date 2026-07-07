@@ -1,4 +1,7 @@
-
+category: "zucchini"
+  
 dataset:
   categories:
-    - zucchini
+    - ${category}
+
+

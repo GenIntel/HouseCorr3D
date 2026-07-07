@@ -1,4 +1,7 @@
-
+category: "broccoli"
+  
 dataset:
   categories:
-    - broccoli
+    - ${category}
+
+

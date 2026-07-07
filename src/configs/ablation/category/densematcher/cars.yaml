@@ -1,4 +1,7 @@
-
+category: "cars"
+  
 dataset:
   categories:
-    - cars
+    - ${category}
+
+

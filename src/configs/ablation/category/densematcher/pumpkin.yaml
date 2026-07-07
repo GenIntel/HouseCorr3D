@@ -1,4 +1,6 @@
-
+category: "pumpkin"
+  
 dataset:
   categories:
-    - pumpkin
+    - ${category}
+

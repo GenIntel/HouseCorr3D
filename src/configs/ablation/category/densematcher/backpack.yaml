@@ -1,4 +1,7 @@
 
+category: "backpack"
+  
 dataset:
   categories:
-    - backpack
+    - ${category}
+

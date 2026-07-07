@@ -1,4 +1,6 @@
 
+category: "apple"
+  
 dataset:
   categories:
-    - apple
+    - ${category}

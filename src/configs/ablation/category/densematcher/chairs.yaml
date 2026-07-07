@@ -1,4 +1,7 @@
-
+category: "chairs"
+  
 dataset:
   categories:
-    - chairs
+    - ${category}
+
+

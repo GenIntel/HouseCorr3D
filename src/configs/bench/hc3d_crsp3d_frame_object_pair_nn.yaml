@@ -13,9 +13,10 @@ defaults:
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
 
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
-# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/morpheus/common3d.yaml,category/housecorr3d_5
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 
 # o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
+# o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 
 
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
@@ -65,5 +66,5 @@ dataset:
   categories:
     - ${category}
   sharded_name: hc3d_frame_object_pair_${category}
-  sharded_override: false
+  sharded_override: true
   #sharded_shard_size: 1000  # items per Arrow shard; lower = less peak memory during build

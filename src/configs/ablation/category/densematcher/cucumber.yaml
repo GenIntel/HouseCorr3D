@@ -1,4 +1,6 @@
-
+category: "cucumber"
+  
 dataset:
   categories:
-    - cucumber
+    - ${category}
+

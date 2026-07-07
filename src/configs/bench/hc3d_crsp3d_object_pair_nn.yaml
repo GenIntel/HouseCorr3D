@@ -1,7 +1,9 @@
 defaults:
   - platform: default
-  - dataset: hc3d
+  - dataset: hc3d_object
 
+
+# o3b dataset index -d hc3d_object
 
 # o3b bench run -b hc3d_crsp3d_object_pair_nn
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f
@@ -15,10 +17,30 @@ defaults:
 
 #  o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml
 
+# mesh_type x cateogry(5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
+
 
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mrf3dtopo.yaml,category/housecorr3d_5
+
+# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,category/densematcher
+
+# DINOv2 x category(5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+
+# run this interactively
+# mesh_type x category (5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
+# o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
+
+# mesh_type (+fm) x cateogry(5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
+# o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
+
 #platform:
 #  deps:
 #    - diff3f     # available: densematcher, diff3f
@@ -37,6 +59,10 @@ eval:
 wandb:
   project: hc3d_eval
 
+
+category: "hair_dryer"
+
+
 dataset:
   class_name: HouseCorr3D
   item_type: object_pair
@@ -46,20 +72,5 @@ dataset:
   filter_is_real: false
 
   categories:       # null = all categories; list strings to restrict, e.g.:
-    - hair_dryer
-    #- toy_animals
-    # - mug
+    - ${category}
 
-  object_modalities:
-    - mesh
-    - obj_ncds0c_tform4x4_obj
-    - obj_kpts3d
-    - category
-    - verts3d
-    - verts3d_feats
-
-  obj_gl_tform4x4_obj_raw:
-  - [ 0.00000,  0.00000,  1.00000,  0.00000]
-  - [ 0.00000,  1.00000,  0.00000,  0.00000]
-  - [-1.00000, -0.00000, -0.00000,  0.00000]
-  - [ 0.00000,  0.00000,  0.00000,  1.00000]
