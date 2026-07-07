@@ -7,7 +7,7 @@ platform:
     #- diff3f
     #- genpose2
     #- geco
-    - genpose2
+    - morpheus
     # creates venv_py310_cu124_torch26_densematcher and installs deps there
 
 
