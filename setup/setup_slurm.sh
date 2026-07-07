@@ -20,7 +20,14 @@ INSTALL_DENSEMATCHER="${INSTALL_DENSEMATCHER:-false}"
 INSTALL_GENPOSE2="${INSTALL_GENPOSE2:-false}"
 INSTALL_GECO="${INSTALL_GECO:-false}"
 INSTALL_MRF3DTOPO="${INSTALL_MRF3DTOPO:-false}"
+INSTALL_MORPHEUS="${INSTALL_MORPHEUS:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
+
+# Morpheus needs pytorch3d (same wheel as diff3f) plus the complete GenPose2
+# setup; force the GenPose2 block on so its deps are not duplicated here.
+if [ "${INSTALL_MORPHEUS}" = "true" ] || [ "${INSTALL_MORPHEUS}" = "True" ]; then
+    INSTALL_GENPOSE2="true"
+fi
 
 export CUDA_HOME="${PATH_CUDA}"
 export PATH="${CUDA_HOME}/bin:${PATH}"
@@ -147,6 +154,19 @@ if [ "${INSTALL_DENSEMATCHER}" = "true" ] || [ "${INSTALL_DENSEMATCHER}" = "True
   pip install setuptools==81.0.0
   pip install pytorch-lightning==1.9.5 kornia==0.7.2 pillow==9.3.0 transformers==4.27.0 matplotlib==3.9.3
   pip install huggingface-hub==0.25.2
+fi
+
+
+if [ "${INSTALL_MORPHEUS}" = "true" ] || [ "${INSTALL_MORPHEUS}" = "True" ]; then
+    echo "--- pip install morpheus deps ---"
+    # pytorch3d pre-built wheel matching the torch+cuda combo, as in diff3f.
+    # e.g. TORCH_VERSION=2.6.0, CUDA_TAG=cu124  →  pytorch3d==0.7.8+pt2.6.0cu124
+    P3D_TORCH_TAG="pt${TORCH_VERSION}${CUDA_TAG}"
+    echo "--- pip install pytorch3d==0.7.8+${P3D_TORCH_TAG} ---"
+    pip install "pytorch3d==0.7.8+${P3D_TORCH_TAG}" \
+        --extra-index-url https://miropsota.github.io/torch_packages_builder
+    # The complete GenPose2 setup is handled by the INSTALL_GENPOSE2 block
+    # below (forced on by INSTALL_MORPHEUS).
 fi
 
 
