@@ -138,6 +138,7 @@ class MorpheusMethod(Method):
         self.pose_est_method = pose_estimator.get("method", "sample_uniform")
         self.pose_est_sample_uniform_cfg = pose_estimator.get("sample_uniform", {})
         self.pose_est_sample_nn_pnp_cfg = pose_estimator.get("sample_nn_pnp", {})
+        self.pose_est_epnp3d2d_cfg = pose_estimator.get("epnp3d2d", {})
         self.pose_est_refine_cfg = pose_estimator.get("refine", {})
 
         self.pose_model: Optional[OD3D_Model] = None
@@ -553,6 +554,259 @@ class MorpheusMethod(Method):
             logger.warning(f"MorpheusMethod: EPnP failed ({e}), returning identity.")
             return torch.eye(4, device=self.device)
 
+    # ── epnp3d2d: 2D-3D correspondence sampling + render-and-compare ──────
+    # NeMo-style inference (od3d.methods.nemo, inference.sample.method=epnp3d2d):
+    #   1. dense pixel→vertex correspondence probabilities from feature similarity
+    #   2. sample count_cams sets of count_pts (pixel, vertex) pairs, fit one pose
+    #      per set via EPnP
+    #   3. score every candidate by rendering the feature bank into the image and
+    #      comparing against the extracted feature map (render-and-compare)
+    #   4. optional gradient refinement of the winner on the same render loss
+    #
+    # EPnP fits against pixel coordinates, so the candidate poses live in the
+    # OpenCV camera convention (+Z forward) — the convention the rasterizer
+    # behind get_sim_render expects.  Only the final pose is converted to the
+    # OpenGL convention used for pred_cam_tform4x4_obj (see _gl_tform_cv).
+
+    def _gl_tform_cv(self) -> torch.Tensor:
+        """(4, 4) OpenCV→OpenGL camera-space flip (negate y and z)."""
+        return torch.diag(
+            torch.tensor([1.0, -1.0, -1.0, 1.0], device=self.device)
+        )
+
+    def _intr_at_featmap_res(
+        self, cam_intr4x4: torch.Tensor, img_h: int, img_w: int, feat_h: int, feat_w: int
+    ) -> torch.Tensor:
+        """Rescale intrinsics from image resolution to feature-map resolution."""
+        intr = cam_intr4x4.clone().float()
+        intr[0] *= feat_w / img_w
+        intr[1] *= feat_h / img_h
+        return intr
+
+    def _sample_poses_epnp3d2d(
+        self,
+        featmap: torch.Tensor,
+        intr_ds: torch.Tensor,
+        cat_idx: int,
+        fo_mask_ds: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Sample candidate poses from 2D-3D correspondences via EPnP.
+
+        Args:
+            featmap: (F, H_f, W_f) L2-normalised feature map.
+            intr_ds: (4, 4) intrinsics at feature-map resolution.
+            cat_idx: mesh / category index.
+            fo_mask_ds: optional (1, H_f, W_f) object mask restricting the
+                pixels correspondences are drawn from.
+
+        Returns:
+            (count_cams, 4, 4) candidate poses, OpenCV convention.
+        """
+        from o3b.cv.geometry.fit3d2d import batchwise_fit_se3_to_corresp_3d_2d_and_masks
+
+        cfg = self.pose_est_epnp3d2d_cfg
+        K = int(cfg.get("count_cams", 100))
+        N = int(cfg.get("count_pts", 4))
+        top_k = int(cfg.get("pt_nn_top_k", 1))
+        use_weights = bool(cfg.get("pt_nn_weights", True))
+        T = float(self.train_cfg.get("T", 0.07))
+
+        F_dim, H_f, W_f = featmap.shape
+        HW = H_f * W_f
+
+        # dense pixel→vertex similarity, clutter row appended last: (1, V+1, H_f, W_f)
+        sim_feats = self.meshes.get_sim_feats2d_img_to_all(
+            feats2d_img=featmap[None],
+            imgs_sizes=None,
+            cams_tform4x4_obj=None,
+            cams_intr4x4=None,
+            objects_ids=cat_idx,
+            add_clutter=True,
+            add_other_objects=False,
+            dense=True,
+            sim_temp=T,
+        )
+
+        # per pixel keep only the top-k vertices + clutter; softmax over that
+        # support and drop the clutter row → correspondence probabilities
+        top_vals, top_ids = sim_feats.sort(dim=1, descending=True)
+        sim_sel = torch.full_like(sim_feats, -torch.inf)
+        sim_sel = torch.scatter(sim_sel, 1, top_ids[:, :top_k], top_vals[:, :top_k])
+        sim_sel[:, -1:] = sim_feats[:, -1:]
+        pts3d_prob = torch.softmax(sim_sel, dim=1)[0, :-1].reshape(-1, HW)  # (V, HW)
+
+        if fo_mask_ds is not None:
+            pts3d_prob = pts3d_prob * (fo_mask_ds.reshape(1, HW) > 0.5)
+
+        verts = self.meshes.get_verts_with_mesh_id(cat_idx).detach()  # (V, 3)
+        V = verts.shape[0]
+        prob_flat = pts3d_prob.reshape(-1)  # (V*HW,)
+
+        # sample K sets of N distinct (vertex, pixel) pairs from the nonzero support
+        nz = prob_flat.nonzero(as_tuple=False).squeeze(1)
+        prob_nz = prob_flat[nz]
+        if nz.numel() < N or not torch.isfinite(prob_nz).all() or prob_nz.sum() <= 0:
+            nz = torch.arange(V * HW, device=self.device)
+            prob_nz = torch.ones_like(nz, dtype=featmap.dtype)
+        pair_ids = nz[
+            torch.multinomial(
+                prob_nz[None].expand(K, -1), num_samples=N, replacement=False
+            )
+        ]  # (K, N)
+        vert_ids = pair_ids // HW
+        pxl_ids = pair_ids % HW
+
+        pts3d = verts[vert_ids].permute(2, 0, 1).reshape(3, -1)  # (3, K*N)
+        pxl2d = torch.stack(
+            [(pxl_ids % W_f).float(), (pxl_ids // W_f).float()], dim=0
+        ).reshape(2, -1)  # (2, K*N) pixel coords at featmap resolution
+
+        # block-diagonal masks: pose k is fit from its own N pairs only
+        masks_in = (
+            torch.eye(K, device=self.device, dtype=torch.bool)[None, :, :, None]
+            .expand(1, K, K, N)
+            .reshape(1, K, K * N)
+        )
+        weights = (
+            prob_flat[pair_ids].reshape(1, 1, K * N).expand(1, K, K * N)
+            if use_weights else None
+        )
+
+        cand = batchwise_fit_se3_to_corresp_3d_2d_and_masks(
+            masks_in=masks_in,
+            pts1=pts3d[None],
+            pxl2=pxl2d[None],
+            proj_mat=intr_ds[:2, :3][None],
+            method="cpu-epnp",
+            weights=weights,
+        )[0]  # (K, 4, 4)
+
+        # degenerate fits → identity (NaN/Inf already handled inside the fit)
+        bad = (cand.flatten(1).abs() > 1e5).any(dim=1) | (
+            cand[:, 3, :3] != 0.0
+        ).any(dim=-1)
+        cand[bad] = torch.eye(4, device=self.device)
+        return cand
+
+    def _score_poses_render(
+        self,
+        featmap: torch.Tensor,
+        intr_ds: torch.Tensor,
+        cat_idx: int,
+        cand_poses_cv: torch.Tensor,
+        feats2d_img_mask: Optional[torch.Tensor] = None,
+        depth: Optional[torch.Tensor] = None,
+    ) -> tuple:
+        """Render-and-compare: score candidate poses by rendered-feature similarity.
+
+        When ``depth`` is given, a rendered-vs-observed depth term is added to
+        the score and the per-candidate median depth ratio is returned as the
+        metric scale (NeMo world_scale1d_type='median'): candidate poses from
+        EPnP live in mesh/NCDS units, so observed_depth / rendered_depth is the
+        NCDS→metric scale of the object.
+
+        Args:
+            featmap: (F, H_f, W_f) L2-normalised feature map.
+            intr_ds: (4, 4) intrinsics at feature-map resolution.
+            cand_poses_cv: (K, 4, 4) candidate poses, OpenCV convention.
+            feats2d_img_mask: optional (1, 1, H_f, W_f) mask over image pixels.
+            depth: optional (1, 1, H, W) observed metric depth.
+
+        Returns:
+            scores: (K,), scales: (K,)
+        """
+        T = float(self.train_cfg.get("T", 0.07))
+        K = cand_poses_cv.shape[0]
+        world_scale1d = torch.ones(1, K, device=self.device)
+        sim = self.meshes.get_sim_render(
+            feats2d_img=featmap[None],
+            depth=depth,
+            world_scale1d=world_scale1d,
+            world_scale1d_type="median" if depth is not None else None,
+            cams_tform4x4_obj=cand_poses_cv[None],
+            cams_intr4x4=intr_ds[None, None].expand(1, K, 4, 4),
+            objects_ids=torch.LongTensor([cat_idx]).to(self.device),
+            broadcast_batch_and_cams=True,
+            down_sample_rate=1.0,
+            feats2d_img_mask=feats2d_img_mask,
+            allow_clutter=True,
+            add_clutter=True,
+            temp=T,
+        )  # (1, K)
+        return sim[0], world_scale1d[0]
+
+    def _refine_pose_render(
+        self,
+        featmap: torch.Tensor,
+        intr_ds: torch.Tensor,
+        cat_idx: int,
+        init_pose_cv: torch.Tensor,
+        feats2d_img_mask: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Gradient-based render-and-compare refinement (NeMo inference.refine).
+
+        Optimises an se(3) delta on the render similarity; dims listed in
+        refine.dims_detached (transl: 0,1,2 / rot: 3,4,5) are zeroed after each
+        step, matching NeMo where by default only the rotation is refined.
+        Operates on / returns OpenCV-convention poses.
+        """
+        from o3b.cv.geometry.transform import se3_exp_map, tform4x4
+
+        refine_cfg = self.pose_est_refine_cfg
+        if not refine_cfg.get("enabled", False):
+            return init_pose_cv
+
+        n_iters = int(refine_cfg.get("epochs", 30))
+        lr = float(refine_cfg.get("lr", 0.02))
+        beta0 = float(refine_cfg.get("beta0", 0.4))
+        beta1 = float(refine_cfg.get("beta1", 0.6))
+        dims_detached = list(refine_cfg.get("dims_detached", [0, 1, 2]))
+        transl_scale = float(refine_cfg.get("transl_scale", 0.05))
+        update_max = float(refine_cfg.get("update_max", 0.1))
+        T = float(self.train_cfg.get("T", 0.07))
+
+        objects_ids = torch.LongTensor([cat_idx]).to(self.device)
+        pose = init_pose_cv.detach().clone()
+        delta = nn.Parameter(torch.zeros(6, device=self.device))
+        optim = torch.optim.Adam([delta], lr=lr, betas=(beta0, beta1))
+
+        try:
+            for _ in range(n_iters):
+                optim.zero_grad()
+                cur = tform4x4(pose, se3_exp_map(delta[None])[0])
+                sim = self.meshes.get_sim_render(
+                    feats2d_img=featmap[None],
+                    cams_tform4x4_obj=cur[None],
+                    cams_intr4x4=intr_ds[None],
+                    objects_ids=objects_ids,
+                    broadcast_batch_and_cams=False,
+                    down_sample_rate=1.0,
+                    feats2d_img_mask=feats2d_img_mask,
+                    allow_clutter=True,
+                    add_clutter=True,
+                    temp=T,
+                )
+                # retain_graph: the meshes' cached vertex features carry autograd
+                # history shared across iterations; freeing it once would break
+                # every following backward.
+                (-sim.sum()).backward(retain_graph=True)
+                optim.step()
+
+                with torch.no_grad():
+                    delta.data[:3] *= transl_scale
+                    if dims_detached:
+                        delta.data[dims_detached] = 0.0
+                    delta.data.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+                    delta.data.clamp_(-update_max, update_max)
+                    # rebase so the next iteration optimises a fresh delta
+                    pose = tform4x4(pose, se3_exp_map(delta.data[None])[0])
+                    delta.data.zero_()
+        except Exception as e:
+            logger.warning(f"MorpheusMethod: render refine failed ({e}); keeping init pose.")
+            return init_pose_cv.detach()
+
+        return pose.detach()
+
     # ── per-side inference ─────────────────────────────────────────────────
 
     def _predict_side(self, batch, prefix: str) -> None:
@@ -649,6 +903,53 @@ class MorpheusMethod(Method):
                 # obj_size3d must be a (3,) per-axis extent (used by the bbox builder),
                 # so use the mesh range like the sampling paths — not cam_bbox3d (8,3).
                 pred_sizes.append(self.meshes.get_ranges()[cat_idx].to(self.device))
+                continue
+            elif self.pose_est_method == "epnp3d2d":
+                # 2D-3D correspondence sampling + render-and-compare (NeMo style).
+                # Everything runs in the OpenCV convention the EPnP fit and the
+                # rasterizer use; only the winner is converted to OpenGL.
+                H_f, W_f = fm.shape[-2], fm.shape[-1]
+                intr_ds = self._intr_at_featmap_res(intr, img_h, img_w, H_f, W_f)
+                mask_ds = None
+                if fo_mask is not None and bool(
+                    self.pose_est_epnp3d2d_cfg.get("use_mask_object", False)
+                ):
+                    m = fo_mask[b:b+1].to(self.device).float()  # (1, 1|C, H, W)
+                    if m.dim() == 3:
+                        m = m[:, None]
+                    mask_ds = F.interpolate(m[:, :1], size=(H_f, W_f), mode="nearest")[0]
+                depth_b = None
+                if depth is not None and bool(
+                    self.pose_est_epnp3d2d_cfg.get("scale_from_depth", True)
+                ):
+                    depth_b = depth[b:b+1].to(self.device).float()  # (1, 1|C, H, W)
+                    if depth_b.dim() == 3:
+                        depth_b = depth_b[:, None]
+                    depth_b = depth_b[:, :1]
+                with torch.no_grad():
+                    cand_cv = self._sample_poses_epnp3d2d(fm, intr_ds, cat_idx, mask_ds)
+                    scores, scales = self._score_poses_render(
+                        fm, intr_ds, cat_idx, cand_cv,
+                        feats2d_img_mask=mask_ds[None] if mask_ds is not None else None,
+                        depth=depth_b,
+                    )
+                    best = scores.argmax()
+                    init_pose_cv = cand_cv[best]
+                    # NCDS→metric scale from observed vs rendered depth
+                    scale1d = scales[best].clamp(min=1e-6)
+                with torch.enable_grad():
+                    final_pose_cv = self._refine_pose_render(
+                        fm, intr_ds, cat_idx, init_pose_cv,
+                        feats2d_img_mask=mask_ds[None] if mask_ds is not None else None,
+                    )
+                # match the GT cam_tform4x4_obj_ncds format: metric scale embedded
+                # in the linear part and translation (rows 0-2), OpenGL convention
+                final_pose = self._gl_tform_cv() @ final_pose_cv
+                final_pose[:3] = final_pose[:3] * scale1d
+                pred_poses.append(final_pose.detach())
+                pred_sizes.append(
+                    (self.meshes.get_ranges()[cat_idx].to(self.device) * scale1d)
+                )
                 continue
             elif self.pose_est_method == "sample_nn_pnp":
                 # dense NN correspondences → EPnP as the initial pose estimator

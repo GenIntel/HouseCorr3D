@@ -1,0 +1,213 @@
+
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml
+
+# Common3D / NeMo-style inference on top of MorpheusMethod: instead of a pose
+# model (GenPose2), poses are sampled from 2D-3D correspondences (epnp3d2d) and
+# selected via render-and-compare, mirroring od3d.methods.nemo with
+# inference.sample.method=epnp3d2d.  Model / meshes / checkpoint layout is
+# identical to method/frame_object/morpheus.yaml so the same NeMo checkpoints load.
+
+
+platform:
+  deps:
+    - morpheus
+    # creates venv_py310_cu124_torch26_densematcher and installs deps there
+
+
+method:
+  class_name: MorpheusMethod
+  device: cuda:0
+  categories:
+    - ${category}
+
+  # obj_gl <- obj_morpheus: maps the DMTet mesh frame to the canonical (GL) object
+  # frame; applied to the predicted mesh before placing it in camera space for viz.
+  obj_gl_tform4x4_obj_morpheus:
+    - [ 0.0,  0.0,  1.0,  0.0]
+    - [ 0.0,  1.0,  0.0,  0.0]
+    - [-1.0,  0.0,  0.0,  0.0]
+    - [ 0.0,  0.0,  0.0,  1.0]
+
+  # feature model: SequentialModel of backbone + head
+  model:
+    class_name: SequentialModel
+    models:
+      - class_name: DINOv2
+        downsample_rate: 14
+        freeze: true
+        hub_model: dinov2_vits14
+        hub_repo: facebookresearch/dinov2
+        layers_returned:
+          - 0
+        weights: default
+        transform_rgb_uint8_to_float: false  # loader already returns float32 [0,1]
+        transform_rgb_normalize: true        # apply ImageNet mean/std
+      - class_name: ResNetHead
+        in_dim: 384                          # DINOv2 ViT-S out_dim
+        block_type: bottleneck
+        conv_blocks:
+          out_conv1x1: [false, false, true]
+          out_dims: [512, 512, 128]
+          pre_upsampling: [1, 1, 2]
+          strides: [1, 1, 1]
+        fully_connected:
+          out_dim: null
+        normalize: true
+        pad_zero: false
+
+  # instance deformation head (NeMo inst_def6d): a ResNet encodes the backbone
+  # featmap into a 256-d latent; a CoordMLP conditioned on that latent predicts a
+  # per-vertex 6D affine deformation (3 scale + 3 offset) of the DMTet mesh.
+  # Architecture must match the NeMo checkpoint (meshes_feats.instance_deform_net.head.*).
+  instance_deform_net:
+    enabled: true
+    affine: true
+    head:
+      class_name: CoordMLP
+      in_dim: 256                # latent dim from the resnet encoder
+      symmetrize: false
+      config:                    # MLP params (CoordMLP nests them under `config`)
+        num_layers: 5
+        hidden_dim: 256
+        out_dim: 6               # affine: 3 scale + 3 offset
+        dropout: 0
+    resnet:
+      class_name: ResNetHead
+      in_dim: 384                # DINOv2 ViT-S backbone featmap channels
+      block_type: bottleneck
+      conv_blocks:
+        out_conv1x1: [false, false, false, false]
+        out_dims: [256, 256, 256, 256]
+        pre_upsampling: [1, 1, 1, 1]
+        strides: [2, 2, 2, 2]
+      fully_connected:
+        out_dim: 256
+      normalize: false
+      pad_zero: false
+
+  objects3d:
+    class_name: DMTet
+    face_blend_count: 8
+    face_blend_type: hard
+    face_opacity: 1
+    face_opacity_face_sdf_gamma: 0.0001
+    face_opacity_face_sdf_sigma: 0.005
+    feat_clutter: true
+    feat_clutter_requires_param: true
+    feat_dim: 0                          # 0 = inherit from model.out_dim (128)
+    feats_activation: norm_detach
+    feats_objects: true
+    feats_requires_grad: true
+    fpaths_meshes: None
+    fpaths_meshes_tforms: None
+    gaussian_splat_enabled: false
+    geodesic_prob_sigma: 0
+    instance_deform_net_config: null
+    normalize_scale: true
+    pt3d_raster_perspective_correct: false
+    tet_res: 16
+    verts_requires_grad: true
+
+  # initial-pose estimation via 2D-3D correspondences + render-and-compare
+  pose_estimator:
+    method: epnp3d2d           # "sample_uniform" | "sample_nn_pnp" | "epnp3d2d" | "model"
+
+    # NeMo inference.sample.epnp3d2d: sample count_cams pose hypotheses, each
+    # fit via EPnP from count_pts (pixel, vertex) correspondences drawn from the
+    # feature-similarity distribution; hypotheses are then ranked by
+    # render-and-compare (get_sim_render).
+    epnp3d2d:
+      count_cams: 100
+      count_pts: 4
+      pt_nn_top_k: 1
+      pt_nn_weights: true
+      use_mask_object: true    # restrict correspondences/scoring to fo_mask
+                               # (mask is a benchmark input, as for GenPose2)
+      scale_from_depth: true   # recover the NCDS→metric scale as the median
+                               # observed/rendered depth ratio (adds a depth
+                               # term to candidate scoring, NeMo world_scale1d)
+
+    sample_uniform:
+      azim:
+        min: "0."
+        max: "math.pi * 2 - (math.pi * 2) / 12."
+        steps: 12
+      elev:
+        min: "-math.pi / 6"
+        max: "math.pi / 3"
+        steps: 4
+      theta:
+        min: "-math.pi / 6"
+        max: "math.pi / 6"
+        steps: 3
+
+    sample_nn_pnp:
+      top_k: 1024
+
+    # gradient render-and-compare refinement of the best hypothesis
+    # (NeMo inference.refine; dims: transl 0,1,2 / rot 3,4,5 — detached dims are
+    # frozen, default refines rotation only)
+    refine:
+      enabled: true
+      epochs: 30
+      lr: 0.02
+      beta0: 0.4
+      beta1: 0.6
+      dims_detached: [0, 1, 2]
+
+  # training dataset — embedded in method config, not passed externally
+  train_dataset:
+    class_name: HouseCorr3DFrame
+    split: train
+    categories:
+      - ${category}
+
+  # training config — mirrors common3d.yaml train block
+  train:
+    T: 0.07
+    alpha: 0.96
+    bank_feats_update: loss_gradient
+    batch_accumulate_to_next_step: 2
+    dataloader:
+      batch_size: 12
+      num_workers: 8
+      pin_memory: true
+    early_stopping: true
+    early_stopping_score: pose/acc_pi18
+    epochs: 40
+    epoch_app_start: 20
+    epochs_to_next_test: 1
+    loss:
+      appear:
+        add_clutter: true
+        dense_loss: true
+        dropout: 0.0
+        type: cross_entropy_coarse
+        use_mask_object: false
+        use_mask_rgb: true
+        weight: 0.1
+      pose:
+        weight: 0.
+    optimizer:
+      class_name: torch.optim.Adam
+      kwargs:
+        lr: 0.0001
+        weight_decay: 0.0001
+    scheduler:
+      class_name: torch.optim.lr_scheduler.MultiStepLR
+      kwargs:
+        gamma: 0.2
+        milestones:
+          - 400
+          - 600
+    transform:
+      class_name: SequentialTransform
+      transforms:
+        - class_name: RandomCenterZoom3D
+          H: 512
+          W: 512
+          scale_min: 0.8
+          scale_max: 1.2
+          scale_selection: shorter
+          scale_with_mask: 1
+        - class_name: RGB_Random
