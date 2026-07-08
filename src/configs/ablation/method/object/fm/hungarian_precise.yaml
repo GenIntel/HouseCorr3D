@@ -5,9 +5,9 @@
 method:
   class_name: FunctionalMapsMethod
 
-  # one-to-one Hungarian matching on the precise (barycentric) map, encoded as
-  # one-hot features; unmatched src vertices are masked out. Slow: densifies
-  # the (n_trgt, n_src) map before the assignment.
+  # one-to-one Hungarian matching on the precise (barycentric) map; unmatched
+  # src vertices are masked out. Slow: densifies the (n_trgt, n_src) map
+  # before the assignment.
   assignment: hungarian_precise
 
   # tune based on mesh category / deformation size; lower generally works better

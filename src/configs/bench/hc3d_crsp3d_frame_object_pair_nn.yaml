@@ -4,7 +4,6 @@ defaults:
   
 
 # o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40 --remote
-
 # o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
@@ -12,10 +11,12 @@ defaults:
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
 
+# morpheus x category (5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
-# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
-
 # o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
+
+# common3d x category (5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 # o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 
 
@@ -57,8 +58,6 @@ dataset:
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
   frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
 
-  filter_count_max: 100 # per category if categories is applied
-  
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
   #   cross   → every view of A with every view of B  (~n_views^2)

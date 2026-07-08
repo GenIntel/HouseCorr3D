@@ -6,8 +6,7 @@ method:
   class_name: FunctionalMapsMethod
 
   # one-to-one Hungarian matching on the soft correspondence scores
-  # (mapped_indicator * eta), encoded as one-hot features; unmatched src
-  # vertices are masked out
+  # (mapped_indicator * eta); unmatched src vertices are masked out
   assignment: hungarian
 
   # tune based on mesh category / deformation size; lower generally works better

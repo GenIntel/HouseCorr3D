@@ -17,6 +17,21 @@ defaults:
 # o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/densematcher
 # o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/densematcher
 
+# mesh_type_dm x category 
+# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
+# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
+
+# mesh_type_dm (+fm) x category 
+# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
+# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
+
+
+# local mesh_type_diff3f (+fm)
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm/fmap.yaml
+
+
 method:
   class_name: DefaultMethod
 

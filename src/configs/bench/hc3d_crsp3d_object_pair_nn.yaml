@@ -30,7 +30,8 @@ defaults:
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 
-# run this interactively
+# 1) check if it now ran after uploading configs
+# 2)  run this interactively
 # mesh_type x category (5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
@@ -40,6 +41,14 @@ defaults:
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/housecorr3d_5
+
+
+# mesh_type_diff3f (+fm) x cateogry(5)
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm,category/housecorr3d_5
+
+
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm,category/housecorr3d_5
+
 
 #platform:
 #  deps:

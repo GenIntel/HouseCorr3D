@@ -1,9 +1,41 @@
-"""Shared mesh-matching helpers used by GeCoMethod and MRF3DTopoMethod."""
+"""Shared mesh-matching helpers used by GeCoMethod, MRF3DTopoMethod and
+FunctionalMapsMethod."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy as np
+
+
+def weld_mesh(
+    verts: np.ndarray, faces: np.ndarray
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Merge exactly-coincident vertices (e.g. xatlas UV-seam duplicates).
+
+    Textured mc* meshes from convert_mesh_to_mc duplicate vertices along UV
+    seams, cutting the closed marching-cubes surface into charts; connectivity-
+    based matching (LBO eigenbasis, geodesics) then sees the seams as boundary
+    cuts. Welding restores watertight connectivity.
+
+    Returns:
+        verts_w: (Nw, 3) welded vertices (first occurrence per position)
+        faces_w: (F, 3) faces remapped to welded indices
+        inv:     (N,) welded index of each input vertex
+        rep:     (Nw,) input index of each welded vertex's representative
+    """
+    _, first, inv = np.unique(
+        verts.round(decimals=6), axis=0, return_index=True, return_inverse=True
+    )
+    inv = inv.reshape(-1)
+    return verts[first], inv[faces], inv, first
+
+
+def mean_by_index(values: np.ndarray, index: np.ndarray, n: int) -> np.ndarray:
+    """Group-mean of (N, F) values over an (N,) index map into n groups."""
+    out = np.zeros((n, values.shape[1]), dtype=np.float64)
+    np.add.at(out, index, values.astype(np.float64))
+    counts = np.bincount(index, minlength=n).astype(np.float64)
+    return out / counts[:, None]
 
 
 def _robust_lossfun(x: np.ndarray, alpha: float, scale: float) -> np.ndarray:

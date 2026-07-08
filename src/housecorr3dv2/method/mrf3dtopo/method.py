@@ -28,6 +28,11 @@ class MRF3DTopoMethod(Method):
     replaces the batch features so the downstream nearest-neighbour task
     reproduces the matching.
 
+    Meshes are vertex-welded before matching: textured mc* meshes duplicate
+    vertices along xatlas UV seams, cutting the surface into charts. Matching
+    runs on the welded (watertight) mesh with seam-duplicate features averaged
+    and is lifted back to full resolution.
+
     encoding:
       src_nocs_coords — src vertex i gets its own local NOCS coordinates
                         (via obj_ncds0c_tform4x4_obj); trgt vertex j gets the
@@ -104,6 +109,8 @@ class MRF3DTopoMethod(Method):
             decimate_mesh,
             dedupe_point_map,
             feature_difference_matrix,
+            mean_by_index,
+            weld_mesh,
         )
         from housecorr3dv2.method.mrf3dtopo.solver import compute_mrf_matching
 
@@ -158,17 +165,26 @@ class MRF3DTopoMethod(Method):
             f1 = src_feats[b, :n1].detach().cpu().float().numpy()
             f2 = trgt_feats[b, :n2].detach().cpu().float().numpy()
 
+            # textured mc* meshes carry xatlas UV-seam vertex duplicates that
+            # cut the surface into charts; weld so the matching (geodesics,
+            # MRF smoothness) sees the closed surface, with features averaged
+            # over duplicates
+            sv_w, sf_w, inv1, rep1 = weld_mesh(sv, sf)
+            tv_w, tf_w, inv2, rep2 = weld_mesh(tv, tf_)
+            f1_w = mean_by_index(f1, inv1, len(sv_w))
+            f2_w = mean_by_index(f2, inv2, len(tv_w))
+
             # sm-mrf's label space grows with mesh resolution: match decimated
             # meshes, then lift the map back to full resolution via nearest
             # vertices (same strategy as GeCoMethod)
             if self.num_faces is not None:
-                sv_d, sf_d, src_birth = decimate_mesh(sv, sf, self.num_faces)
-                tv_d, tf_d, trgt_birth = decimate_mesh(tv, tf_, self.num_faces)
-                f1_d, f2_d = f1[src_birth], f2[trgt_birth]
+                sv_d, sf_d, src_birth = decimate_mesh(sv_w, sf_w, self.num_faces)
+                tv_d, tf_d, trgt_birth = decimate_mesh(tv_w, tf_w, self.num_faces)
+                f1_d, f2_d = f1_w[src_birth], f2_w[trgt_birth]
             else:
-                sv_d, sf_d, src_birth = sv, sf, None
-                tv_d, tf_d, trgt_birth = tv, tf_, None
-                f1_d, f2_d = f1, f2
+                sv_d, sf_d, src_birth = sv_w, sf_w, np.arange(len(sv_w))
+                tv_d, tf_d, trgt_birth = tv_w, tf_w, np.arange(len(tv_w))
+                f1_d, f2_d = f1_w, f2_w
 
             feature_difference = feature_difference_matrix(
                 f1_d,
@@ -220,10 +236,9 @@ class MRF3DTopoMethod(Method):
                 # (decimated) trgt vertex
                 pm_y = dedupe_point_map(point_map, feature_difference, axis=1)
                 matched_trgt_pos = torch.from_numpy(tv_d[pm_y[:, 1]]).float()  # (M, 3)
+                # (decimated) matched vertex -> welded vertex -> full-res rep
                 matched_src_nocs = nocs_src_full[
-                    torch.from_numpy(
-                        src_birth[pm_y[:, 0]] if src_birth is not None else pm_y[:, 0]
-                    ).long()
+                    torch.from_numpy(rep1[src_birth[pm_y[:, 0]]]).long()
                 ]  # (M, 3)
                 nn_match = torch.cdist(
                     torch.from_numpy(tv).float(), matched_trgt_pos
@@ -234,13 +249,11 @@ class MRF3DTopoMethod(Method):
                 new_trgt_mask[b, :n2] = True
                 continue
 
-            # onehot: one-hot in target-vertex index space
+            # onehot: one-hot in full-res target-vertex index space
             pm_x = dedupe_point_map(point_map, feature_difference, axis=0)
-            idx1 = torch.from_numpy(pm_x[:, 0]).long()
-            idx2 = torch.from_numpy(pm_x[:, 1]).long()
+            # matched trgt vertex -> full-res index of its welded representative
+            idx2_full = rep2[trgt_birth[pm_x[:, 1]]]
             if self.num_faces is not None:
-                # trgt side: decimated vertex -> its birth vertex in the full mesh
-                idx2 = torch.from_numpy(trgt_birth[pm_x[:, 1]]).long()
                 # src side: every full-res vertex adopts the match of its nearest
                 # matched decimated vertex
                 matched_pos = torch.from_numpy(sv_d[pm_x[:, 0]]).float()  # (M, 3)
@@ -248,7 +261,15 @@ class MRF3DTopoMethod(Method):
                     torch.from_numpy(sv).float(), matched_pos
                 ).argmin(dim=1)  # (n1,)
                 idx1 = torch.arange(n1)
-                idx2 = idx2[nn_match]
+                idx2 = torch.from_numpy(idx2_full).long()[nn_match]
+            else:
+                # lift welded matches to all their full-res duplicates;
+                # full-res verts of unmatched welded verts stay masked
+                lifted = np.full(len(sv_w), -1, dtype=np.int64)
+                lifted[pm_x[:, 0]] = idx2_full
+                lifted = lifted[inv1]  # (n1,)
+                idx1 = torch.from_numpy(np.flatnonzero(lifted >= 0)).long()
+                idx2 = torch.from_numpy(lifted[lifted >= 0]).long()
             new_trgt[b, :n2] = torch.eye(n2, V_trgt_max, dtype=dtype)
             new_trgt_mask[b, :n2] = True
             new_src[b, idx1, idx2] = 1.0

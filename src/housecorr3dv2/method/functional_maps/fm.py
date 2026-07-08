@@ -102,22 +102,13 @@ def compute_surface_map(
     return model, score_21
 
 
-def fm_aligned_features(model: FunctionalMapping) -> Tuple[np.ndarray, np.ndarray]:
-    """Per-vertex spectral embeddings aligned by the functional map.
+def fm_p2p_21(score_21: np.ndarray) -> np.ndarray:
+    """Point-to-point map mesh2 -> mesh1: best-scoring mesh1 vertex per mesh2 vertex.
 
-    emb1 = Phi1 @ FM.T (n1, k2), emb2 = Phi2 (n2, k2). Nearest neighbours between
-    the rows recover the functional-map point-to-point correspondence.
+    DenseMatcher's vanilla forward map (p2p_21): dense over mesh2, (n2,) indices.
+    score_21 is (n2, n1) = (trgt, src); axis 1 is the source axis.
     """
-    FM = model.FM
-    k2, k1 = FM.shape
-    emb1 = model.mesh1.eigenvectors[:, :k1] @ FM.T
-    emb2 = model.mesh2.eigenvectors[:, :k2]
-    return emb1, emb2
-
-
-def fm_p2p_12(score_21: np.ndarray) -> np.ndarray:
-    """Point-to-point map mesh1 -> mesh2: best-scoring mesh2 vertex per mesh1 vertex."""
-    return score_21.argmax(axis=0)
+    return score_21.argmax(axis=1)
 
 
 def hungarian_assignment(score_21: np.ndarray, eta: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:

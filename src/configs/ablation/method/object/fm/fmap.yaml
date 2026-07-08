@@ -5,8 +5,9 @@
 method:
   class_name: FunctionalMapsMethod
 
-  # aligned spectral embeddings (src = Phi1 FM^T, trgt = Phi2); downstream NN
-  # realises the soft functional-map correspondence
+  # trgt->src p2p map from the model's soft correspondence scores
+  # (mapped_indicator * eta): each trgt vertex maps to its argmax-scoring
+  # src vertex (DenseMatcher's vanilla forward map, dense over trgt)
   assignment: fmap
 
   # tune based on mesh category / deformation size; lower generally works better

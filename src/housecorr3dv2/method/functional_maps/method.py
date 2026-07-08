@@ -3,13 +3,14 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import numpy as np
 import torch
 
 from housecorr3dv2.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 
-ASSIGNMENTS = ("fmap", "fm_model", "hungarian", "hungarian_precise")
+ASSIGNMENTS = ("fmap", "hungarian", "hungarian_precise")
 
 
 @register_method("FunctionalMapsMethod")
@@ -20,18 +21,32 @@ class FunctionalMapsMethod(Method):
     descriptors) and replaces the batch features so the downstream
     nearest-neighbour task (src feat -> nearest trgt feat) consumes them as-is.
 
-    assignment:
-      fmap              — aligned spectral embeddings (src = Phi1 FM^T, trgt = Phi2);
-                          NN in this space is the soft functional-map correspondence
-      fm_model          — src->trgt p2p map from the model's soft correspondence
-                          scores (mapped_indicator * eta), one-hot features
-      hungarian         — one-to-one Hungarian matching on the soft scores, one-hot
-      hungarian_precise — Hungarian on the precise (barycentric) map, one-hot
+    Meshes are vertex-welded before fitting: textured mc* meshes duplicate
+    vertices along xatlas UV seams, cutting the surface into charts that the
+    LBO eigenbasis sees as boundary cuts. The map is fitted on the welded
+    (watertight) mesh with seam-duplicate features averaged, then lifted back
+    to full resolution.
 
-    One-hot features live in target-vertex index space: src vertex i gets
-    onehot(assigned trgt vertex), trgt vertex j gets onehot(j), so NN reproduces
-    the assignment exactly. Unmatched src vertices (Hungarian with n_src > n_trgt)
-    are masked out via src_verts3d_feats_mask.
+    assignment:
+      fmap              — trgt->src p2p map from the model's soft correspondence
+                          scores (mapped_indicator * eta): each trgt vertex is
+                          mapped to its argmax-scoring src vertex (DenseMatcher's
+                          vanilla forward map, dense over trgt)
+      hungarian         — one-to-one Hungarian matching on the soft scores
+                          (in welded space). Src vertices whose welded vertex
+                          is unmatched (when n_src_w > n_trgt_w) are masked
+                          out via src_verts3d_feats_mask
+      hungarian_precise — Hungarian on the precise (barycentric) map instead
+                          of the (n_trgt, n_src) soft scores before the
+                          assignment
+
+    Encoding: src vertex i gets its own local NOCS coordinates (mesh verts
+    are already NOCS-0c normalised, so no transform is applied); trgt vertex
+    j gets the NOCS coordinates of its functional-map-matched src vertex, so
+    NN realises the map in NOCS-coordinate space (dense, 3-dim). Target
+    vertices left unmatched by the assignment (e.g. Hungarian with
+    n_src < n_trgt) adopt the coordinate of their spatially nearest matched
+    target vertex.
     """
 
     def __init__(
@@ -66,11 +81,11 @@ class FunctionalMapsMethod(Method):
     def forward(self, batch, return_qualit: bool = False):
         from housecorr3dv2.method.functional_maps.fm import (
             compute_surface_map,
-            fm_aligned_features,
-            fm_p2p_12,
+            fm_p2p_21,
             hungarian_assignment,
             hungarian_precise_assignment,
         )
+        from housecorr3dv2.method.mesh_match_utils import mean_by_index, weld_mesh
 
         src_meshes = batch.src_meshes
         trgt_meshes = batch.trgt_meshes
@@ -92,13 +107,11 @@ class FunctionalMapsMethod(Method):
         B = len(src_meshes)
         V_src_max = batch.src_verts3d.shape[1]
         V_trgt_max = batch.trgt_verts3d.shape[1]
-        onehot = self.assignment != "fmap"
-        F_new = V_trgt_max if onehot else self.num_eigenvectors
 
         ref = src_feats if src_feats is not None else batch.src_verts3d
         dev, dtype = ref.device, torch.float32
-        new_src = torch.zeros(B, V_src_max, F_new, dtype=dtype)
-        new_trgt = torch.zeros(B, V_trgt_max, F_new, dtype=dtype)
+        new_src = torch.zeros(B, V_src_max, 3, dtype=dtype)
+        new_trgt = torch.zeros(B, V_trgt_max, 3, dtype=dtype)
         new_src_mask = torch.zeros(B, V_src_max, dtype=torch.bool)
         new_trgt_mask = torch.zeros(B, V_trgt_max, dtype=torch.bool)
 
@@ -110,16 +123,30 @@ class FunctionalMapsMethod(Method):
             n1 = sm.verts.shape[0]
             n2 = tm.verts.shape[0]
 
+            # textured mc* meshes carry xatlas UV-seam vertex duplicates that
+            # cut the surface into charts, which the LBO eigenbasis sees as
+            # boundary cuts; weld back to watertight connectivity and fit the
+            # functional map in welded index space
+            sv = sm.verts.detach().cpu().numpy()
+            tv = tm.verts.detach().cpu().numpy()
+            sv_w, sf_w, inv1, _ = weld_mesh(sv, sm.faces.detach().cpu().numpy())
+            tv_w, tf_w, inv2, _ = weld_mesh(tv, tm.faces.detach().cpu().numpy())
+
             c1 = c2 = None
             if self.descr_type == "neural":
-                c1 = src_feats[b, :n1].detach().cpu().float().numpy()
-                c2 = trgt_feats[b, :n2].detach().cpu().float().numpy()
+                # average features over welded duplicates
+                c1 = mean_by_index(
+                    src_feats[b, :n1].detach().cpu().float().numpy(), inv1, len(sv_w)
+                )
+                c2 = mean_by_index(
+                    trgt_feats[b, :n2].detach().cpu().float().numpy(), inv2, len(tv_w)
+                )
 
             model, score_21 = compute_surface_map(
-                sm.verts.detach().cpu().numpy(),
-                sm.faces.detach().cpu().numpy(),
-                tm.verts.detach().cpu().numpy(),
-                tm.faces.detach().cpu().numpy(),
+                sv_w,
+                sf_w,
+                tv_w,
+                tf_w,
                 c1=c1,
                 c2=c2,
                 n_ev=self.num_eigenvectors,
@@ -133,30 +160,42 @@ class FunctionalMapsMethod(Method):
                 verbose=self.verbose,
             )
 
+            # assignment indices live in welded index space
             if self.assignment == "fmap":
-                emb1, emb2 = fm_aligned_features(model)
-                new_src[b, :n1] = torch.from_numpy(emb1).to(dtype)
-                new_trgt[b, :n2] = torch.from_numpy(emb2).to(dtype)
-                new_src_mask[b, :n1] = True
-                new_trgt_mask[b, :n2] = True
-                continue
+                idx1 = torch.from_numpy(fm_p2p_21(score_21)).long()  # (nw2,)
+                idx2 = torch.arange(len(tv_w))
+            elif self.assignment == "hungarian":
+                idx1_np, idx2_np = hungarian_assignment(score_21, model.eta)
+                idx1, idx2 = torch.from_numpy(idx1_np).long(), torch.from_numpy(idx2_np).long()
+            else:  # hungarian_precise
+                idx1_np, idx2_np = hungarian_precise_assignment(model)
+                idx1, idx2 = torch.from_numpy(idx1_np).long(), torch.from_numpy(idx2_np).long()
 
-            # one-hot in target-vertex index space
-            new_trgt[b, :n2] = torch.eye(n2, V_trgt_max, dtype=dtype)
-            new_trgt_mask[b, :n2] = True
-            if self.assignment == "fm_model":
-                p2p12 = torch.from_numpy(fm_p2p_12(score_21)).long()  # (n1,)
-                new_src[b, torch.arange(n1), p2p12] = 1.0
+            # mesh verts are already NOCS-0c normalised — use them directly as
+            # NOCS coordinates, no obj_ncds0c_tform4x4_obj transform needed.
+            # src vertex -> its own NOCS coordinates; trgt vertex -> the NOCS
+            # coordinates of its (welded) matched src vertex
+            nocs_src_w = torch.from_numpy(sv_w).float()  # (nw1, 3)
+            new_src[b, :n1] = sm.verts.detach().cpu().float()
+            if self.assignment == "fmap":
+                # dense trgt->src map: every welded trgt vertex is matched
+                # directly and every src vertex remains a valid query
+                new_trgt[b, :n2] = nocs_src_w[idx1][torch.from_numpy(inv2).long()]
                 new_src_mask[b, :n1] = True
             else:
-                if self.assignment == "hungarian":
-                    idx1, idx2 = hungarian_assignment(score_21, model.eta)
-                else:  # hungarian_precise
-                    idx1, idx2 = hungarian_precise_assignment(model)
-                idx1 = torch.from_numpy(idx1).long()
-                idx2 = torch.from_numpy(idx2).long()
-                new_src[b, idx1, idx2] = 1.0
-                new_src_mask[b, idx1] = True
+                matched_trgt_pos = torch.from_numpy(tv_w[idx2.numpy()]).float()  # (M, 3)
+                matched_src_nocs = nocs_src_w[idx1]  # (M, 3)
+                # every full-res trgt vertex adopts the src coordinate of its
+                # nearest matched (welded) trgt vertex
+                nn_match = torch.cdist(
+                    torch.from_numpy(tv).float(), matched_trgt_pos
+                ).argmin(dim=1)  # (n2,)
+                new_trgt[b, :n2] = matched_src_nocs[nn_match]
+                # Hungarian is one-to-one in welded space: full-res src verts
+                # whose welded vertex is unmatched (n_src_w > n_trgt_w) are
+                # masked out
+                new_src_mask[b, :n1] = torch.from_numpy(np.isin(inv1, idx1.numpy()))
+            new_trgt_mask[b, :n2] = True
 
         # keep upstream invalidity (padding masks etc.)
         if batch.src_verts3d_feats_mask is not None:
