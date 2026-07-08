@@ -27,6 +27,13 @@ class FunctionalMapsMethod(Method):
     (watertight) mesh with seam-duplicate features averaged, then lifted back
     to full resolution.
 
+    normalize_mesh_range: if set, each welded mesh (src/trgt independently) is
+    bbox-centered and isotropically rescaled to fit within
+    [-normalize_mesh_range, +normalize_mesh_range] before the functional map
+    is fitted — this only affects the geometry seen by compute_surface_map
+    (LBO eigenvalues, fit_params scale); the emitted NOCS coordinates keep the
+    original mesh scale. null keeps the native NOCS-0c scale.
+
     assignment:
       fmap              — trgt->src p2p map from the model's soft correspondence
                           scores (mapped_indicator * eta): each trgt vertex is
@@ -60,6 +67,7 @@ class FunctionalMapsMethod(Method):
         maxiter: int = 5000,
         icp_refine: bool = False,
         icp_nit: int = 10,
+        normalize_mesh_range: Optional[float] = None,
         verbose: bool = False,
         **kwargs,
     ):
@@ -76,6 +84,7 @@ class FunctionalMapsMethod(Method):
         self.maxiter = maxiter
         self.icp_refine = icp_refine
         self.icp_nit = icp_nit
+        self.normalize_mesh_range = normalize_mesh_range
         self.verbose = verbose
 
     def forward(self, batch, return_qualit: bool = False):
@@ -85,7 +94,11 @@ class FunctionalMapsMethod(Method):
             hungarian_assignment,
             hungarian_precise_assignment,
         )
-        from housecorr3dv2.method.mesh_match_utils import mean_by_index, weld_mesh
+        from housecorr3dv2.method.mesh_match_utils import (
+            mean_by_index,
+            normalize_mesh_to_range,
+            weld_mesh,
+        )
 
         src_meshes = batch.src_meshes
         trgt_meshes = batch.trgt_meshes
@@ -142,10 +155,15 @@ class FunctionalMapsMethod(Method):
                     trgt_feats[b, :n2].detach().cpu().float().numpy(), inv2, len(tv_w)
                 )
 
+            sv_fit, tv_fit = sv_w, tv_w
+            if self.normalize_mesh_range is not None:
+                sv_fit = normalize_mesh_to_range(sv_w, self.normalize_mesh_range)
+                tv_fit = normalize_mesh_to_range(tv_w, self.normalize_mesh_range)
+
             model, score_21 = compute_surface_map(
-                sv_w,
+                sv_fit,
                 sf_w,
-                tv_w,
+                tv_fit,
                 tf_w,
                 c1=c1,
                 c2=c2,

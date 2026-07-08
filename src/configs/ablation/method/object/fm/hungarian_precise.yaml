@@ -39,4 +39,11 @@ method:
 
   icp_refine: false      # refine the fitted FM with ICP before extracting maps
   icp_nit: 10
+
+  # bbox-center + isotropically rescale each welded mesh (src/trgt
+  # independently) into [-0.3, +0.3] before fitting the functional map;
+  # only affects the fitting geometry, not the emitted NOCS coordinates.
+  # null = fit at native NOCS-0c scale.
+  normalize_mesh_range: 0.3
+
   verbose: false

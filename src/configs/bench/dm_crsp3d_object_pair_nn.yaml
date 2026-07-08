@@ -17,20 +17,30 @@ defaults:
 # o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/densematcher
 # o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm,category/densematcher
 
-# mesh_type_dm x category 
-# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
-# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
-# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,category/densematcher
+# mesh_type_dmweld x category 
+# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,category/densematcher
+# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,category/densematcher
 
-# mesh_type_dm (+fm) x category 
-# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
-# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
-# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml,category/densematcher
+# mesh_type_dmweld (+fm) x category 
+# o3b bench rrun -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,method/object/fm/fmap.yaml,category/densematcher
+# o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,method/object/fm/fmap.yaml,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,method/object/fm/fmap.yaml,category/densematcher
 
 
 # local mesh_type_diff3f (+fm)
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f
 # o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm/fmap.yaml
 
+# local mesh_type_diff3f (+fm)
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dm,method/object/fm/fmap.yaml
+
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweld,method/object/fm/fmap.yaml
+
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweldflip
+# o3b bench run -b dm_crsp3d_object_pair_nn -a method/object/mesh_type_dmweldflip,method/object/fm/fmap.yaml
 
 method:
   class_name: DefaultMethod
@@ -40,6 +50,7 @@ task:
 
 eval:
   batch_size: 4
+  num_workers: 0   # serial loading: extract/cache mesh features (e.g. mesh_type_dm) one object at a time
 
 wandb:
   project: hc3d_eval
