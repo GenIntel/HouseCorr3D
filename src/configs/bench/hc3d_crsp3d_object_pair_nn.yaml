@@ -15,7 +15,7 @@ defaults:
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mrf3dtopo.yaml
 
 
-#  o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml
 
 # mesh_type x cateogry(5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
@@ -29,6 +29,7 @@ defaults:
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5/hair_dryer.yaml --qualit
 
 # 1) check if it now ran after uploading configs
 # 2)  run this interactively
@@ -36,21 +37,25 @@ defaults:
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,category/housecorr3d_5/hair_dryer.yaml --qualit
+
 
 # mesh_type (+fm) x cateogry(5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5
 # o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5/hair_dryer.yaml --qualit
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5/tooth_brush.yaml --qualit
 
 
-# mesh_type_diff3f (+fm) x cateogry(5)
-# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm/fmap.yaml,category/housecorr3d_5
-
-# mesh_type_diff3f (+geco) x cateogry(5)
-# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/geco.yaml,category/housecorr3d_5
-
-# mesh_type_diff3f (+geco) x cateogry(5)
-# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml,category/housecorr3d_5
+# mesh_type_diff3f
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f
+# mesh_type_diff3f (+fm) 
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm/fmap.yaml
+# mesh_type_diff3f (+geco)
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/geco.yaml
+# mesh_type_diff3f (+geco)
+# o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/mrf3dtopo.yaml
 
 
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f,method/object/fm,category/housecorr3d_5

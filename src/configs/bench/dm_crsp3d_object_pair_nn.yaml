@@ -11,11 +11,13 @@ defaults:
 # o3b bench rrun --skip-fetched -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,category/densematcher 
 # o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,category/densematcher
 # o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,category/densematcher/animals.yaml --qualit
 
 # mesh_type (+fm) x category 
 # o3b bench rrun --skip-fetched -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/densematcher
 # o3b bench fetch -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/densematcher
 # o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/densematcher
+# o3b bench viz -p slurm_lmbl40 -b dm_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/densematcher/animals.yaml --qualit
 
 
 

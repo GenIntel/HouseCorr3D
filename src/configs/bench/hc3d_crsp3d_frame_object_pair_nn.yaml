@@ -9,15 +9,29 @@ defaults:
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml
-# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml
+
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5/tooth_brush.yaml
+
+
+# genpose2 x category (5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml,category/housecorr3d_5
+# o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml,category/housecorr3d_5
+# o3b bench viz -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml,category/housecorr3d_5
 
 # morpheus x category (5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
 # o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
+# o3b bench viz -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5
+
+# for genpose: only tooth brush
+#
+# problem facial cream, and toothbrush
+#   check if symmetry works
 
 # common3d x category (5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 # o3b bench fetch -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
+# o3b bench viz -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d_5
 
 
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
@@ -56,7 +70,7 @@ category: "hair_dryer"
 dataset:
   # viewpoints (frames) sampled per object instance when forming cross-instance
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
-  frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
+  frame_pair_views_per_instance: 50 # per instance pair, 20 pairs * 5 = 100
 
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
