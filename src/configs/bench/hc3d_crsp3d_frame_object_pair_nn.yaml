@@ -12,6 +12,7 @@ defaults:
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d_5/tooth_brush.yaml
 
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml,category/housecorr3d_5/hair_dryer.yaml
 
 # genpose2 x category (5)
 # o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml,category/housecorr3d_5
@@ -70,7 +71,7 @@ category: "hair_dryer"
 dataset:
   # viewpoints (frames) sampled per object instance when forming cross-instance
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
-  frame_pair_views_per_instance: 50 # per instance pair, 20 pairs * 5 = 100
+  frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
 
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
@@ -78,6 +79,14 @@ dataset:
   frame_pair_view_mode: aligned
   categories:
     - ${category}
-  sharded_name: hc3d_frame_object_pair_${category}
-  sharded_override: false
+  #sharded_name: hc3d_frame_object_pair_${category}
+  #sharded_override: false
   #sharded_shard_size: 1000  # items per Arrow shard; lower = less peak memory during build
+
+  transform:
+    class_name: CropCamBBox2D
+    H: 512 # 256->512 1% improvement for tooth brush
+    W: 512 # 
+    # per-side crop margin as a fraction of bbox size (crop spans 1 + 2*bbox_overlap)
+    bbox_overlap: 0.15
+    crop_type: "crop_large_side" # "crop_large_side" | "crop_small_side" | "crop_resize_ratio"

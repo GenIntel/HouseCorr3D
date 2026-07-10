@@ -8,21 +8,9 @@ platform:
     # creates venv_py310_cu124_torch26_densematcher and installs deps there
 
 # GenPose2 predicted poses (uncomment to use):
+# Loads third_party/o3b/src/configs/model/genpose2.yaml as the base config;
+# add any keys below `model_name` to override it for this ablation.
 method:
  class_name: DefaultMethod
  model:
-   class_name: GenPose2
-   genpose2_fpath: checkpoints/genpose2   # dir with ScoreNet/EnergyNet/ScaleNet
-   depth_normalize: true
-   # re-express GenPose2's predicted pose in the dataset's cam_tform4x4_obj
-   # convention: cam_tform4x4_cam_raw @ pred @ inv(obj_gl_tform4x4_obj_gp2)
-   cam_tform4x4_cam_raw:
-     - [ 1.0,  0.0,  0.0,  0.0]
-     - [ 0.0, -1.0,  0.0,  0.0]
-     - [ 0.0,  0.0, -1.0,  0.0]
-     - [ 0.0,  0.0,  0.0,  1.0]
-   obj_gl_tform4x4_obj_gp2:
-     - [ 0.0,  0.0,  1.0,  0.0]
-     - [ 0.0,  1.0,  0.0,  0.0]
-     - [-1.0,  0.0,  0.0,  0.0]
-     - [ 0.0,  0.0,  0.0,  1.0]
+   model_name: genpose2

@@ -127,20 +127,10 @@ method:
       top_k: 1024
 
     # model: uncomment and set method: model to use a pose model
+    # loads third_party/o3b/src/configs/model/genpose2.yaml as the base config;
+    # add any keys below `model_name` to override it for this ablation.
     model:
-      class_name: GenPose2
-      genpose2_fpath: checkpoints/genpose2
-      depth_normalize: true
-      cam_tform4x4_cam_raw:
-        - [ 1.0,  0.0,  0.0,  0.0]
-        - [ 0.0, -1.0,  0.0,  0.0]
-        - [ 0.0,  0.0, -1.0,  0.0]
-        - [ 0.0,  0.0,  0.0,  1.0]
-      obj_gl_tform4x4_obj_gp2:
-        - [ 0.0,  0.0,  1.0,  0.0]
-        - [ 0.0,  1.0,  0.0,  0.0]
-        - [-1.0,  0.0,  0.0,  0.0]
-        - [ 0.0,  0.0,  0.0,  1.0]
+      model_name: genpose2
 
     refine:
       enabled: false # true

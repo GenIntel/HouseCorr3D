@@ -145,8 +145,8 @@ class MorpheusMethod(Method):
         # Note: `method: model` with the `model:` block commented out (oracle mode)
         # leaves pose_estimator["model"] as None → keep pose_model None and use GT pose.
         if self.pose_est_method == "model" and pose_estimator.get("model") is not None:
-            self.pose_model = OD3D_Model.create_from_config(
-                OmegaConf.create(dict(pose_estimator["model"]))
+            self.pose_model = OD3D_Model.create_from_config_or_name(
+                dict(pose_estimator["model"])
             )
 
         # obj_gl ← obj_morpheus: maps the DMTet mesh frame → canonical (GL) object

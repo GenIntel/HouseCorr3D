@@ -17,7 +17,10 @@ class DefaultMethod(Method):
     """Identity method, optionally wrapping an OD3D_Model.
 
     When ``model`` is provided in the config it is built via
-    ``OD3D_Model.create_from_config`` and used in the forward pass.
+    ``OD3D_Model.create_from_config_or_name`` and used in the forward pass.
+    ``model`` may either fully specify the model (``class_name: ...``) or
+    reference a named base config to load from ``configs/model/`` and override
+    (``model_name: genpose2``, plus any keys to override on top of it).
     If the batch is a pair batch (has ``src_rgb`` / ``trgt_rgb``) the model is
     applied to each side independently; otherwise it is called directly on the
     batch.
@@ -26,9 +29,8 @@ class DefaultMethod(Method):
     def __init__(self, model: Optional[dict] = None, **kwargs):
         self.model = None
         if model is not None:
-            from omegaconf import OmegaConf
             from o3b.model.model import OD3D_Model
-            self.model = OD3D_Model.create_from_config(OmegaConf.create(model))
+            self.model = OD3D_Model.create_from_config_or_name(model)
             self.model.eval()
 
     def _is_pair_batch(self, batch) -> bool:
