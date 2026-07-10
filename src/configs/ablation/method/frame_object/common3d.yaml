@@ -148,7 +148,7 @@ method:
     # (NeMo inference.refine; dims: transl 0,1,2 / rot 3,4,5 — detached dims are
     # frozen, default refines rotation only)
     refine:
-      enabled: true
+      enabled: false
       epochs: 30
       lr: 0.02
       beta0: 0.4

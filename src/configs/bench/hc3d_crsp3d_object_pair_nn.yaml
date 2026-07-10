@@ -47,6 +47,14 @@ defaults:
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5/hair_dryer.yaml --qualit
 # o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/fm/fmap.yaml,category/housecorr3d_5/tooth_brush.yaml --qualit
 
+# mesh_type (+mrf3dtopo) x cateogry(5)
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/mrf3dtopo.yaml,category/housecorr3d_5
+# o3b bench fetch -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/mrf3dtopo.yaml,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/mrf3dtopo.yaml,category/housecorr3d_5
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/mrf3dtopo.yaml,category/housecorr3d_5/hair_dryer.yaml --qualit
+# o3b bench viz -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type,method/object/mrf3dtopo.yaml,category/housecorr3d_5/tooth_brush.yaml --qualit
+
+
 
 # mesh_type_diff3f
 # o3b bench run -b hc3d_crsp3d_object_pair_nn -a method/object/mesh_type_diff3f
