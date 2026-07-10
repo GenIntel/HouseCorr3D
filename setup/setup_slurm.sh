@@ -208,7 +208,8 @@ if [ "${INSTALL_MRF3DTOPO}" = "true" ] || [ "${INSTALL_MRF3DTOPO}" = "True" ]; t
     # >= 3.16 and a C++17 compiler.
     echo "--- pip install sm-mrf (MRF3DTopoMethod) ---"
     pip install libigl
-    pip install --no-build-isolation "git+ssh://git@github.com/paul0noah/sm-mrf.git"
+    #pip install --no-build-isolation "git+ssh://git@github.com/paul0noah/sm-mrf.git"
+    pip install --no-build-isolation "git+https://github.com/paul0noah/sm-mrf.git"
 fi
 
 echo "=== setup complete ==="
