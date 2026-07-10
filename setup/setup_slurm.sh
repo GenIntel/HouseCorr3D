@@ -21,6 +21,7 @@ INSTALL_GENPOSE2="${INSTALL_GENPOSE2:-false}"
 INSTALL_GECO="${INSTALL_GECO:-false}"
 INSTALL_MRF3DTOPO="${INSTALL_MRF3DTOPO:-false}"
 INSTALL_MORPHEUS="${INSTALL_MORPHEUS:-false}"
+INSTALL_MAGICPONY="${INSTALL_MAGICPONY:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
 # Morpheus needs pytorch3d (same wheel as diff3f) plus the complete GenPose2
@@ -189,6 +190,16 @@ if [ "${INSTALL_GENPOSE2}" = "true" ] || [ "${INSTALL_GENPOSE2}" = "True" ]; the
 fi
 
 
+if [ "${INSTALL_MAGICPONY}" = "true" ] || [ "${INSTALL_MAGICPONY}" = "True" ]; then
+    # MagicPony (https://github.com/elliottwu/MagicPony), vendored under
+    # od3d's third_party (not a git submodule, checked directly into od3d).
+    # Provides `import magicpony` for MagicPonyMethod. nvdiffrast (its
+    # renderer) and xatlas are already installed above / declared by o3b.
+    echo "--- pip install magicpony deps ---"
+    pip install --no-build-isolation -e third_party/od3d/third_party/MagicPony
+fi
+
+
 if [ "${INSTALL_GECO}" = "true" ] || [ "${INSTALL_GECO}" = "True" ]; then
     # GeCo: "Fast Globally Optimal and Geometrically Consistent 3D Shape
     # Matching" (Roetzer & Bernard, ICCV 2025), https://github.com/paul0noah/geco
@@ -207,9 +218,16 @@ if [ "${INSTALL_MRF3DTOPO}" = "true" ] || [ "${INSTALL_MRF3DTOPO}" = "True" ]; t
     # Needs push access to the private repo (SSH key on this host), CMake
     # >= 3.16 and a C++17 compiler.
     echo "--- pip install sm-mrf (MRF3DTopoMethod) ---"
-    pip install libigl
+    # sm-mrf's setup.py does `import pkg_resources`, which setuptools>=82
+    # removed entirely (last version bundling it is 81.0.0).
+    pip install libigl "setuptools<82"
     #pip install --no-build-isolation "git+ssh://git@github.com/paul0noah/sm-mrf.git"
     pip install --no-build-isolation "git+https://github.com/paul0noah/sm-mrf.git"
+    # Recompile gdist from source against the final numpy in this venv.
+    # Binary wheels are pinned to the numpy ABI at build time; optional deps
+    # (pytorch3d, diffusers, …) can silently shift numpy afterwards, causing
+    # "numpy.dtype size changed, may indicate binary incompatibility".
+    pip install --no-binary gdist gdist --force-reinstall --no-cache-dir
 fi
 
 echo "=== setup complete ==="
