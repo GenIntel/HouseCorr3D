@@ -94,7 +94,7 @@ img_size: 512
 dataset:
   # viewpoints (frames) sampled per object instance when forming cross-instance
   # pairs (1 = a single representative frame per instance, -1 = all available frames)
-  frame_pair_views_per_instance: 5 # per instance pair, 20 pairs * 5 = 100
+  frame_pair_views_per_instance: 50 # per instance pair, 20 pairs * 5 = 100
 
   # how the two instances' viewpoints combine:
   #   aligned → view i of A with view i of B   (~n_views pairs per instance pair)
