@@ -1,4 +1,6 @@
 
+category: "pillow"
+
 dataset:
   categories:
-    - pillow
+    - ${category}

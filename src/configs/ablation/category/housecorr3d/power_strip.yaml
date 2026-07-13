@@ -1,4 +1,6 @@
 
+category: "power_strip"
+
 dataset:
   categories:
-    - power_strip
+    - ${category}

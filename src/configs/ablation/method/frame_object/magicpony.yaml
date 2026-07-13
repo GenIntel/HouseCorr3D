@@ -1,0 +1,168 @@
+
+# o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/magicpony.yaml,ckpts/magicpony/magicpony.yaml,category/housecorr3d_5/tooth_brush.yaml
+
+# MagicPonyMethod: per-category MagicPony (single-view articulated shape +
+# pose reconstruction, https://github.com/elliottwu/MagicPony) wrapped as a
+# housecorr3dv2 method. Reference implementation this was ported from:
+# od3d.methods.magicpony6d.method.MagicPony6D.
+#
+# MagicPony predicts a mesh + pose from the RGB crop alone, so its own
+# translation/size estimate is only a rough single-view guess. GenPose2 (an
+# RGB-D pose+size regressor, already available as an OD3D_Model) can
+# optionally replace the translation and object size with a metrically
+# grounded prediction while keeping MagicPony's rotation and mesh shape —
+# toggle this with method.genpose2.enabled below.
+
+
+platform:
+  deps:
+    - magicpony
+    # creates its own venv (magicpony package + nvdiffrast) — see platform.deps
+    # for morpheus/genpose2 for the equivalent pattern.
+
+
+method:
+  class_name: MagicPonyMethod
+  device: cuda:0
+  categories:
+    - ${category}
+
+  # re-express MagicPony's predicted pose in the dataset's cam_tform4x4_obj
+  # convention, exactly as configs/model/genpose2.yaml does for GenPose2:
+  #   final = cam_tform4x4_cam_raw @ pred_raw @ inv(obj_gl_tform4x4_obj_magicpony)
+  # where pred_raw = CAM_TFORM_CAM_MP @ w2c is MagicPony's pose in the raw
+  # (OpenCV, +Z forward) camera convention, as in od3d's MagicPony6D reference.
+  cam_tform4x4_cam_raw:
+    - [ 1.0,  0.0,  0.0,  0.0]
+    - [ 0.0, -1.0,  0.0,  0.0]
+    - [ 0.0,  0.0, -1.0,  0.0]
+    - [ 0.0,  0.0,  0.0,  1.0]
+
+  # obj_gl <- obj_magicpony: maps MagicPony's own DMTet mesh frame to the
+  # canonical (GL) object frame; applied to both the predicted mesh and pose
+  # before placing it in camera space for viz/eval. Same fixed rotation as
+  # MorpheusMethod's obj_gl_tform4x4_obj_morpheus (method/frame_object/morpheus.yaml)
+  # and GenPose2's obj_gl_tform4x4_obj_gp2 (configs/model/genpose2.yaml).
+  obj_gl_tform4x4_obj_magicpony:
+    - [ 0.0,  0.0,  1.0,  0.0]
+    - [ 0.0,  1.0,  0.0,  0.0]
+    - [-1.0,  0.0,  0.0,  0.0]
+    - [ 0.0,  0.0,  0.0,  1.0]
+
+  # scale/refine MagicPony's translation + obj_size3d with GenPose2's RGB-D
+  # prediction (keeps MagicPony's rotation + mesh shape). Set enabled: false to
+  # use MagicPony's own (single-view, less metrically accurate) pose+size.
+  genpose2:
+    enabled: true
+    model:
+      model_name: genpose2
+
+  # DINOv2 encoder magicpony's forward_for_shape_and_pose falls back to for its
+  # (at-inference-unused) DINO-feature reconstruction target.
+  model_featmap:
+    class_name: DINOv2
+    hub_repo: facebookresearch/dinov2
+    hub_model: dinov2_vits14
+    stride: 7
+    downsample_rate: 8
+    freeze: true
+    weights: default
+    layers_returned:
+      - 0
+
+  # MagicPony architecture / runtime config, passed to magicpony.setup_runtime
+  # + magicpony.MagicPony almost verbatim (checkpoint_dir / train_data_dir /
+  # val_data_dir / device are filled in by MagicPonyMethod per category).
+  # Mirrors third_party/od3d/config/methods/magicpony6d.yaml.
+  magicpony:
+    ## dataloader
+    data_type: sequence
+    in_image_size: 256
+    out_image_size: 256
+    load_flow: false
+    load_dino_feature: true
+    load_dino_cluster: false
+    num_frames: 1
+
+    ## model
+    lr: 0.0001
+    use_scheduler: false
+    background_mode: none
+    backward_prior: true
+
+    ## MLP
+    embed_concat_pts: true
+    mlp_hidden_size: 256
+
+    ## DMTet & renderer
+    dmtet_grid_res_smaller: 128
+    dmtet_grid_res_smaller_epoch: 90
+    dmtet_grid_res: 128
+    grid_scale: 7
+    jitter_grid: 0.05
+    kd_minmax: [[0., 1.], [0., 1.], [0., 1.]]
+    bsdf: diffuse
+    fov: 25
+    renderer_spp: 4
+
+    ## prior
+    prior_lr: 0.001
+    init_sdf: ellipsoid
+    embedder_freq_shape: 8
+    sym_prior_shape: true
+
+    num_layers_dino: 5
+    embedder_freq_dino: 8
+    dino_feature_dim: 16
+    dino_feature_recon_dim: 16
+    sym_dino: false
+    dino_minmax: [0., 1.]
+
+    ## instance specific
+    encoder_pretrained: true
+    encoder_frozen: true
+    which_vit: dino_vits8
+    vit_final_layer_type: conv
+    latent_dim: 256
+
+    pose_arch: encoder_dino_patch_key
+    cam_pos_z_offset: 10
+    max_trans_xy_range_ratio: 0.2
+    max_trans_z_range_ratio: 0.5
+    rot_rep: quadlookat
+    rot_temp_scalar: 1.
+    lookat_zeroy: true
+    naive_probs_iter: 2000
+    best_pose_start_iter: 6000
+
+    enable_deform: true
+    num_layers_deform: 5
+    embedder_freq_deform: 10
+    deform_epochs: [80, 1000]
+    sym_deform: true
+
+    enable_articulation: true
+    articulation_epochs: [8, 1000]
+    articulation_arch: attention
+    articulation_feature_mode: sample+global
+    num_layers_arti: 4
+    embedder_freq_arti: 8
+    num_body_bones: 8
+    body_bones_mode: z_minmax_y+
+    num_legs: 4
+    num_leg_bones: 3
+    attach_legs_to_body_epochs: [50, 1000]
+    static_root_bones: false
+    skinning_temperature: 0.05
+    max_arti_angle: 60
+    constrain_legs: true
+    articulation_multiplier: 0.1
+
+    texture_epochs: [0, 1000]
+    num_layers_tex: 8
+    embedder_freq_tex: 10
+    sym_texture: true
+
+    enable_lighting: true
+    num_layers_light: 5
+    amb_diff_minmax: [[0.0, 1.0], [0.5, 1.0]]

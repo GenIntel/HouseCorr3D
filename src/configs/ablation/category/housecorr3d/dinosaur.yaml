@@ -1,4 +1,6 @@
 
+category: "dinosaur"
+
 dataset:
   categories:
-    - dinosaur
+    - ${category}

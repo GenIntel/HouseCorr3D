@@ -1,4 +1,6 @@
 
+category: "book"
+
 dataset:
   categories:
-    - book
+    - ${category}

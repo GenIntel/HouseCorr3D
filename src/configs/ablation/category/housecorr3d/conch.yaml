@@ -1,4 +1,6 @@
 
+category: "conch"
+
 dataset:
   categories:
-    - conch
+    - ${category}

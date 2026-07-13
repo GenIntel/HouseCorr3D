@@ -1,4 +1,6 @@
 
+category: "lotus_root"
+
 dataset:
   categories:
-    - lotus_root
+    - ${category}

@@ -1,4 +1,6 @@
 
+category: "wallet"
+
 dataset:
   categories:
-    - wallet
+    - ${category}

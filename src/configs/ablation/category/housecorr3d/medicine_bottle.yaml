@@ -1,4 +1,6 @@
 
+category: "medicine_bottle"
+
 dataset:
   categories:
-    - medicine_bottle
+    - ${category}

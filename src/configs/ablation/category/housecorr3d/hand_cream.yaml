@@ -1,4 +1,6 @@
 
+category: "hand_cream"
+
 dataset:
   categories:
-    - hand_cream
+    - ${category}

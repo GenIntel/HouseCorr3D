@@ -1,4 +1,6 @@
 
+category: "toy_bus"
+
 dataset:
   categories:
-    - toy_bus
+    - ${category}

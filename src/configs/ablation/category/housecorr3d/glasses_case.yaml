@@ -1,4 +1,6 @@
 
+category: "glasses_case"
+
 dataset:
   categories:
-    - glasses_case
+    - ${category}

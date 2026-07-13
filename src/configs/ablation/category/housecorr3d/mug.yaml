@@ -1,4 +1,6 @@
 
+category: "mug"
+
 dataset:
   categories:
-    - mug
+    - ${category}

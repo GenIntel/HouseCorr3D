@@ -1,4 +1,6 @@
 
+category: "mango"
+
 dataset:
   categories:
-    - mango
+    - ${category}

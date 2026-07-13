@@ -1,4 +1,6 @@
 
+category: "shrimp"
+
 dataset:
   categories:
-    - shrimp
+    - ${category}

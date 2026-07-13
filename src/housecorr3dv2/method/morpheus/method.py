@@ -589,6 +589,7 @@ class MorpheusMethod(Method):
         intr_ds: torch.Tensor,
         cat_idx: int,
         fo_mask_ds: Optional[torch.Tensor] = None,
+        verts_override: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Sample candidate poses from 2D-3D correspondences via EPnP.
 
@@ -598,6 +599,14 @@ class MorpheusMethod(Method):
             cat_idx: mesh / category index.
             fo_mask_ds: optional (1, H_f, W_f) object mask restricting the
                 pixels correspondences are drawn from.
+            verts_override: optional (V, 3) per-instance deformed verts
+                (NeMo inst_def6d), same ordering as
+                ``get_verts_with_mesh_id(cat_idx)``, to fit EPnP against
+                instead of the canonical mesh.  Mirrors
+                od3d.methods.nemo.get_samples (epnp3d2d branch): vertex
+                *identity* still comes from the canonical feature bank
+                (feature similarity doesn't depend on 3D position), only the
+                3D fit points themselves are deformed.
 
         Returns:
             (count_cams, 4, 4) candidate poses, OpenCV convention.
@@ -638,7 +647,10 @@ class MorpheusMethod(Method):
         if fo_mask_ds is not None:
             pts3d_prob = pts3d_prob * (fo_mask_ds.reshape(1, HW) > 0.5)
 
-        verts = self.meshes.get_verts_with_mesh_id(cat_idx).detach()  # (V, 3)
+        verts = (
+            verts_override.detach() if verts_override is not None
+            else self.meshes.get_verts_with_mesh_id(cat_idx).detach()
+        )  # (V, 3)
         V = verts.shape[0]
         prob_flat = pts3d_prob.reshape(-1)  # (V*HW,)
 
@@ -696,6 +708,7 @@ class MorpheusMethod(Method):
         cand_poses_cv: torch.Tensor,
         feats2d_img_mask: Optional[torch.Tensor] = None,
         depth: Optional[torch.Tensor] = None,
+        instance_deform=None,
     ) -> tuple:
         """Render-and-compare: score candidate poses by rendered-feature similarity.
 
@@ -711,6 +724,9 @@ class MorpheusMethod(Method):
             cand_poses_cv: (K, 4, 4) candidate poses, OpenCV convention.
             feats2d_img_mask: optional (1, 1, H_f, W_f) mask over image pixels.
             depth: optional (1, 1, H, W) observed metric depth.
+            instance_deform: optional OD3D_Meshes_Deform (verts_deform: 1xVx3)
+                so rendering/depth-scale recovery uses the per-instance
+                deformed mesh, matching od3d.methods.nemo.inference_batch.
 
         Returns:
             scores: (K,), scales: (K,)
@@ -732,6 +748,7 @@ class MorpheusMethod(Method):
             allow_clutter=True,
             add_clutter=True,
             temp=T,
+            instance_deform=instance_deform,
         )  # (1, K)
         return sim[0], world_scale1d[0]
 
@@ -742,6 +759,7 @@ class MorpheusMethod(Method):
         cat_idx: int,
         init_pose_cv: torch.Tensor,
         feats2d_img_mask: Optional[torch.Tensor] = None,
+        instance_deform=None,
     ) -> torch.Tensor:
         """Gradient-based render-and-compare refinement (NeMo inference.refine).
 
@@ -749,6 +767,10 @@ class MorpheusMethod(Method):
         refine.dims_detached (transl: 0,1,2 / rot: 3,4,5) are zeroed after each
         step, matching NeMo where by default only the rotation is refined.
         Operates on / returns OpenCV-convention poses.
+
+        Args:
+            instance_deform: optional OD3D_Meshes_Deform (verts_deform: 1xVx3)
+                — see ``_score_poses_render``.
         """
         from o3b.cv.geometry.transform import se3_exp_map, tform4x4
 
@@ -785,6 +807,7 @@ class MorpheusMethod(Method):
                     allow_clutter=True,
                     add_clutter=True,
                     temp=T,
+                    instance_deform=instance_deform,
                 )
                 # retain_graph: the meshes' cached vertex features carry autograd
                 # history shared across iterations; freeing it once would break
@@ -926,12 +949,35 @@ class MorpheusMethod(Method):
                     if depth_b.dim() == 3:
                         depth_b = depth_b[:, None]
                     depth_b = depth_b[:, :1]
+
+                # per-instance deformed mesh (NeMo inst_def6d): the canonical
+                # mesh only stands in for whichever instance is in this frame,
+                # so EPnP fit points / render-and-compare scoring / refinement
+                # should all use the deformed shape — mirrors od3d.methods.nemo
+                # (get_samples' epnp3d2d pts3d, inference_batch's get_sim_render
+                # calls), which thread `instance_deform` through every one of
+                # these.  Previously this repo only used it for the viz mesh.
+                canonical_verts = self.meshes.get_verts_with_mesh_id(cat_idx)
+                verts_override_b = None
+                instance_deform_b = None
+                if deformed_verts_gl is not None:
+                    acc = getattr(self.meshes, "verts_counts_acc_from_0", None)
+                    v0 = acc[cat_idx] if acc is not None else 0
+                    v1 = acc[cat_idx + 1] if acc is not None else deformed_verts_gl.shape[1]
+                    verts_override_b = deformed_verts_gl[b, v0:v1].float()
+                    deform_offset_b = (verts_override_b - canonical_verts.float()).detach()
+                    from o3b.cv.geometry.objects3d.meshes.meshes import OD3D_Meshes_Deform
+                    instance_deform_b = OD3D_Meshes_Deform(verts_deform=deform_offset_b[None])
+
                 with torch.no_grad():
-                    cand_cv = self._sample_poses_epnp3d2d(fm, intr_ds, cat_idx, mask_ds)
+                    cand_cv = self._sample_poses_epnp3d2d(
+                        fm, intr_ds, cat_idx, mask_ds, verts_override=verts_override_b,
+                    )
                     scores, scales = self._score_poses_render(
                         fm, intr_ds, cat_idx, cand_cv,
                         feats2d_img_mask=mask_ds[None] if mask_ds is not None else None,
                         depth=depth_b,
+                        instance_deform=instance_deform_b,
                     )
                     best = scores.argmax()
                     init_pose_cv = cand_cv[best]
@@ -941,15 +987,20 @@ class MorpheusMethod(Method):
                     final_pose_cv = self._refine_pose_render(
                         fm, intr_ds, cat_idx, init_pose_cv,
                         feats2d_img_mask=mask_ds[None] if mask_ds is not None else None,
+                        instance_deform=instance_deform_b,
                     )
                 # match the GT cam_tform4x4_obj_ncds format: metric scale embedded
                 # in the linear part and translation (rows 0-2), OpenGL convention
                 final_pose = self._gl_tform_cv() @ final_pose_cv
                 final_pose[:3] = final_pose[:3] * scale1d
                 pred_poses.append(final_pose.detach())
-                pred_sizes.append(
-                    (self.meshes.get_ranges()[cat_idx].to(self.device) * scale1d)
-                )
+                # size from the deformed mesh's own extent where available, so it
+                # reflects this instance's proportions rather than the canonical mean
+                if verts_override_b is not None:
+                    obj_range = verts_override_b.max(dim=0).values - verts_override_b.min(dim=0).values
+                else:
+                    obj_range = self.meshes.get_ranges()[cat_idx].to(self.device)
+                pred_sizes.append((obj_range * scale1d).detach())
                 continue
             elif self.pose_est_method == "sample_nn_pnp":
                 # dense NN correspondences → EPnP as the initial pose estimator

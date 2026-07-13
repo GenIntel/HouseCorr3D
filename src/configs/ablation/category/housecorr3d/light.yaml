@@ -1,4 +1,6 @@
 
+category: "light"
+
 dataset:
   categories:
-    - light
+    - ${category}

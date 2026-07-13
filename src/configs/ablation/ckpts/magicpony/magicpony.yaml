@@ -1,57 +1,65 @@
 
-checkpoint: ${checkpoint_opt}
+# Checkpoint paths for MagicPonyMethod.
+# checkpoints_cats values point at a file inside the run directory (parent dir
+# is what MagicPonyMethod actually uses as magicpony's checkpoint_dir, which
+# globs *.pth inside it — see MagicPonyMethod._get_trainer).
+#
+# Usage:
+#   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+#                 -a method/frame_object/magicpony.yaml,ckpts/magicpony/magicpony.yaml
 
-checkpoints_cats_run_name:
-  box:
-  shoe:
-  medicine_bottle:
-  toy_animals:
-  doll:
-  bread:
-  toy_bus:
-  handbag:
-  toy_train:
-  teapot:
-  toy_boat:
-  remote_control:
-  sausage:
-  bottle:
-  dish:
-  mango:
-  toy_truck:
-  pomegranate:
-  flower_pot:
-  wallet:
-  shrimp:
-  facial_cream:
-  book:
-  dinosaur:
-  shampoo:
-  tooth_paste:
-  glasses_case:
-  toy_motorcycle:
-  hand_cream:
-  toy_car:
-  toy_plane:
-  hamburger:
-  egg:
-  power_strip:
-  mug:
-  light:
-  mouse:
-  hair_dryer:
-  corn:
-  mangosteen:
-  knife:
-  lemon:
-  coconut:
-  pillow:
-  backpack:
-  orange:
-  eraser:
-  lotus_root:
-  conch:
-  tooth_brush:
+method:
+  checkpoints_cats:
+    box:              ${checkpoints_cats.box}
+    shoe:             ${checkpoints_cats.shoe}
+    medicine_bottle:  ${checkpoints_cats.medicine_bottle}
+    toy_animals:      ${checkpoints_cats.toy_animals}
+    doll:             ${checkpoints_cats.doll}
+    bread:            ${checkpoints_cats.bread}
+    toy_bus:          ${checkpoints_cats.toy_bus}
+    handbag:          ${checkpoints_cats.handbag}
+    toy_train:        ${checkpoints_cats.toy_train}
+    teapot:           ${checkpoints_cats.teapot}
+    toy_boat:         ${checkpoints_cats.toy_boat}
+    remote_control:   ${checkpoints_cats.remote_control}
+    sausage:          ${checkpoints_cats.sausage}
+    bottle:           ${checkpoints_cats.bottle}
+    dish:             ${checkpoints_cats.dish}
+    mango:            ${checkpoints_cats.mango}
+    toy_truck:        ${checkpoints_cats.toy_truck}
+    pomegranate:      ${checkpoints_cats.pomegranate}
+    flower_pot:       ${checkpoints_cats.flower_pot}
+    wallet:           ${checkpoints_cats.wallet}
+    shrimp:           ${checkpoints_cats.shrimp}
+    facial_cream:     ${checkpoints_cats.facial_cream}
+    book:             ${checkpoints_cats.book}
+    dinosaur:         ${checkpoints_cats.dinosaur}
+    shampoo:          ${checkpoints_cats.shampoo}
+    tooth_paste:      ${checkpoints_cats.tooth_paste}
+    glasses_case:     ${checkpoints_cats.glasses_case}
+    toy_motorcycle:   ${checkpoints_cats.toy_motorcycle}
+    hand_cream:       ${checkpoints_cats.hand_cream}
+    toy_car:          ${checkpoints_cats.toy_car}
+    toy_plane:        ${checkpoints_cats.toy_plane}
+    hamburger:        ${checkpoints_cats.hamburger}
+    egg:              ${checkpoints_cats.egg}
+    power_strip:      ${checkpoints_cats.power_strip}
+    mug:              ${checkpoints_cats.mug}
+    light:            ${checkpoints_cats.light}
+    mouse:            ${checkpoints_cats.mouse}
+    hair_dryer:       ${checkpoints_cats.hair_dryer}
+    corn:             ${checkpoints_cats.corn}
+    mangosteen:       ${checkpoints_cats.mangosteen}
+    knife:            ${checkpoints_cats.knife}
+    lemon:            ${checkpoints_cats.lemon}
+    coconut:          ${checkpoints_cats.coconut}
+    pillow:           ${checkpoints_cats.pillow}
+    backpack:         ${checkpoints_cats.backpack}
+    orange:           ${checkpoints_cats.orange}
+    eraser:           ${checkpoints_cats.eraser}
+    lotus_root:       ${checkpoints_cats.lotus_root}
+    conch:            ${checkpoints_cats.conch}
+    tooth_brush:      ${checkpoints_cats.tooth_brush}
 
 checkpoints_cats:
   box: ${platform.path_exps}/${checkpoints_cats_run_name.box}/nemo.ckpt

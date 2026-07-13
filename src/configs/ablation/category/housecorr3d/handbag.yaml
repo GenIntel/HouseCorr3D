@@ -1,4 +1,6 @@
 
+category: "handbag"
+
 dataset:
   categories:
-    - handbag
+    - ${category}

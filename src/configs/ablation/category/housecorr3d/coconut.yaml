@@ -1,4 +1,6 @@
 
+category: "coconut"
+
 dataset:
   categories:
-    - coconut
+    - ${category}

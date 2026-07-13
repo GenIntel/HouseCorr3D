@@ -1,4 +1,6 @@
 
+category: "remote_control"
+
 dataset:
   categories:
-    - remote_control
+    - ${category}

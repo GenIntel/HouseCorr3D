@@ -1,4 +1,6 @@
 
+category: "mouse"
+
 dataset:
   categories:
-    - mouse
+    - ${category}

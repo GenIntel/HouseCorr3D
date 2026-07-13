@@ -27,6 +27,7 @@ _CLASS_TO_MODULE: dict[str, str] = {
     "DefaultMethod":        "housecorr3dv2.method.default.method",
     "FunctionalMapsMethod": "housecorr3dv2.method.functional_maps.method",
     "GeCoMethod":           "housecorr3dv2.method.geco.method",
+    "MagicPonyMethod":      "housecorr3dv2.method.magicpony.method",
     "MorpheusMethod":       "housecorr3dv2.method.morpheus.method",
     "MRF3DTopoMethod":      "housecorr3dv2.method.mrf3dtopo.method",
 }

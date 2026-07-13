@@ -1,4 +1,6 @@
 
+category: "facial_cream"
+
 dataset:
   categories:
-    - facial_cream
+    - ${category}

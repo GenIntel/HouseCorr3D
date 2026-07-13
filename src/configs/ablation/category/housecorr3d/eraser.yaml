@@ -1,4 +1,6 @@
 
+category: "eraser"
+
 dataset:
   categories:
-    - eraser
+    - ${category}

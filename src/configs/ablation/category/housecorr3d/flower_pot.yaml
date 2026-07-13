@@ -1,4 +1,6 @@
 
+category: "flower_pot"
+
 dataset:
   categories:
-    - flower_pot
+    - ${category}

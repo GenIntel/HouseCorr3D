@@ -1,4 +1,6 @@
 
+category: "mangosteen"
+
 dataset:
   categories:
-    - mangosteen
+    - ${category}

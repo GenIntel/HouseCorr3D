@@ -1,4 +1,6 @@
 
+category: "knife"
+
 dataset:
   categories:
-    - knife
+    - ${category}

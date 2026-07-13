@@ -1,4 +1,6 @@
 
+category: "shampoo"
+
 dataset:
   categories:
-    - shampoo
+    - ${category}

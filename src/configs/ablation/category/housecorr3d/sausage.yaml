@@ -1,4 +1,6 @@
 
+category: "sausage"
+
 dataset:
   categories:
-    - sausage
+    - ${category}
