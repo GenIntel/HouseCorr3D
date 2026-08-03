@@ -202,7 +202,12 @@ if _is_true "${USE_CONDA}"; then
         cusparselt nccl cuda-cupti
 
     _export_cuda_env "${CONDA_PREFIX}"
+    # conda uses lib/ + include/ where a system CUDA install uses lib64/ and
+    # targets/…; without these the extension builds below fail to find
+    # libcudart / cuda_runtime.h.
     export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
+    export LIBRARY_PATH="${CONDA_PREFIX}/lib:${LIBRARY_PATH:-}"
+    export CPATH="${CONDA_PREFIX}/include:${CPATH:-}"
 
     # A stale CUDA_HOME/PATH from an earlier shell or module would silently build
     # the CUDA extensions below against the wrong toolkit.
@@ -224,11 +229,21 @@ else
 fi
 
 echo "--- pip bootstrap ---"
-pip install --upgrade pip setuptools wheel
+# ninja is not optional in practice: without it torch's BuildExtension falls back
+# to the distutils backend, which prepends the interpreter's sysconfig CFLAGS to
+# the *nvcc* command line. Under conda those are the conda-toolchain flags
+# (-fno-plt, -ftree-vectorize, -fdebug-prefix-map, …), which nvcc rejects with
+# "nvcc fatal: Unknown option", breaking every CUDA extension build below.
+pip install --upgrade pip setuptools wheel ninja
 
 # ensure correct version
 pip install torch torchvision --index-url "https://download.pytorch.org/whl/${CUDA_TAG}"
-pip install git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation
+pip install nvdiffrast@git+https://github.com/NVlabs/nvdiffrast --no-build-isolation
+
+
+#python -m pip install --no-build-isolation visdom
+#python -m pip install --no-build-isolation "nvdiffrast@git+https://github.com/NVlabs/nvdiffrast"
+
 
 echo "--- pip install o3b ---"
 pip install -e third_party/o3b --no-build-isolation
