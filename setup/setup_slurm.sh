@@ -12,7 +12,7 @@ BRANCH="${BRANCH:-main}"
 PULL="${PULL:-true}"
 PULL_SUBMODULES="${PULL_SUBMODULES:-true}"
 SKIP_SUBMODULES="${SKIP_SUBMODULES:-}"
-GITHUB_TOKEN="${GITHUB_TOKEN:-}"
+export GITHUB_TOKEN="${GITHUB_TOKEN:-}"   # must be exported: the git credential helper reads it
 PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 TORCH_VERSION="${TORCH_VERSION:-2.6.0}"
 INSTALL_DIFF3F="${INSTALL_DIFF3F:-false}"
@@ -25,27 +25,101 @@ INSTALL_MAGICPONY="${INSTALL_MAGICPONY:-false}"
 INSTALL_PARTFIELD="${INSTALL_PARTFIELD:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
+# When USE_CONDA is set, everything is installed into a conda env instead of a
+# venv, and the CUDA toolchain comes from that env (conda -c nvidia) instead of
+# the system install at PATH_CUDA. See setup/setup_conda.sh for the manual
+# equivalent.
+USE_CONDA="${USE_CONDA:-false}"
+PATH_CONDA="${PATH_CONDA:-${PATH_WS}/miniconda3}"
+CUDA_VERSION="${CUDA_VERSION:-$(basename "${PATH_CUDA}" | sed 's/cuda-//')}"
+CONDA_ENV_PATH="${CONDA_ENV_PATH:-}"
+
+_is_true() { case "${1:-}" in true|True|TRUE|1|yes|Yes) return 0 ;; *) return 1 ;; esac; }
+
 # Morpheus needs pytorch3d (same wheel as diff3f) plus the complete GenPose2
 # setup; force the GenPose2 block on so its deps are not duplicated here.
 if [ "${INSTALL_MORPHEUS}" = "true" ] || [ "${INSTALL_MORPHEUS}" = "True" ]; then
     INSTALL_GENPOSE2="true"
 fi
 
-export CUDA_HOME="${PATH_CUDA}"
-export PATH="${CUDA_HOME}/bin:${PATH}"
-export LD_LIBRARY_PATH="${CUDA_HOME}/lib64:${LD_LIBRARY_PATH:-}"
-export CUDACXX="${CUDA_HOME}/bin/nvcc"
-export CPATH="${CPATH:-}:${CUDA_HOME}/targets/x86_64-linux/include"
-export LIBRARY_PATH="${LIBRARY_PATH:-}:${CUDA_HOME}/targets/x86_64-linux/lib"
+# Point the CUDA toolchain env at $1 (a system CUDA dir, or $CONDA_PREFIX when
+# the toolkit is installed into the conda env).
+_export_cuda_env() {
+    export CUDA_HOME="$1"
+    export PATH="${CUDA_HOME}/bin:${PATH}"
+    export LD_LIBRARY_PATH="${CUDA_HOME}/lib64:${LD_LIBRARY_PATH:-}"
+    export CUDACXX="${CUDA_HOME}/bin/nvcc"                                    # nvcc requires this (pointnet install)
+    export CPATH="${CPATH:-}:${CUDA_HOME}/targets/x86_64-linux/include"       # pycuda requires this
+    export LIBRARY_PATH="${LIBRARY_PATH:-}:${CUDA_HOME}/targets/x86_64-linux/lib"
+}
+
+# Under conda the toolchain is exported after the env is activated (CONDA_PREFIX
+# is only known then); exporting the system CUDA here would shadow it on PATH.
+if ! _is_true "${USE_CONDA}"; then
+    _export_cuda_env "${PATH_CUDA}"
+fi
 
 REPO_PATH="${PATH_WS}/${REPO_NAME}"
 
+# ── github auth ───────────────────────────────────────────────────────────────
+# The token is never persisted anywhere: the credential helper written to
+# ~/.gitconfig references ${GITHUB_TOKEN} literally, so it always resolves to
+# whatever token the current job was started with. Rotating the token needs no
+# cleanup on the cluster.
+_git_setup_credentials() {
+    # Purge legacy `url."https://<token>@github.com/".insteadOf` rewrites. The
+    # token was part of the config *key*, so every rotation appended another
+    # section instead of replacing one -- and git breaks insteadOf ties by
+    # config order, i.e. the oldest (dead) token kept winning.
+    local _k
+    for _k in $(git config --global --name-only --get-regexp '^url\..*github\.com.*\.insteadof$' 2>/dev/null || true); do
+        echo "--- dropping stale git rewrite: ${_k%.insteadof}"
+        git config --global --remove-section "${_k%.insteadof}" 2>/dev/null || true
+    done
+    if [ -n "${GITHUB_TOKEN}" ]; then
+        git config --global --replace-all credential."https://github.com".helper \
+            '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; echo "password=${GITHUB_TOKEN}"; }; f'
+    else
+        echo "WARNING: GITHUB_TOKEN is empty -- private github fetches will fail"
+    fi
+    # A stale entry in the `store` helper's file would still be offered first.
+    if [ -f "${HOME}/.git-credentials" ] && grep -q 'github\.com' "${HOME}/.git-credentials" 2>/dev/null; then
+        echo "WARNING: ${HOME}/.git-credentials holds a github.com entry that may shadow GITHUB_TOKEN"
+    fi
+    export GIT_TERMINAL_PROMPT=0   # fail fast instead of hanging on a compute node
+}
+
+# Strip an embedded token from a repo's origin URL so the credential helper is
+# consulted (git ignores helpers when the URL already carries a password).
+_git_scrub_token_urls() {
+    local repo="$1" url
+    url="$(git -C "${repo}" remote get-url origin 2>/dev/null || true)"
+    case "${url}" in
+        https://*@github.com/*)
+            echo "--- scrubbing embedded token from origin URL"
+            git -C "${repo}" remote set-url origin "https://github.com/${url#*@github.com/}"
+            ;;
+    esac
+}
+
+_git_setup_credentials
+
 # e.g. /usr/local/cuda-12.4 + 3.10 + 2.6.0  →  venv_py310_cu124_torch26
-CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
+# Under conda the CUDA version comes from CUDA_VERSION (the conda toolkit),
+# not from the basename of the system PATH_CUDA.
+if _is_true "${USE_CONDA}"; then
+    CUDA_TAG="cu$(echo "${CUDA_VERSION}" | tr -d '.')"
+else
+    CUDA_TAG="cu$(basename "${PATH_CUDA}" | sed 's/cuda-//;s/\.//')"
+fi
 PY_TAG="py$(echo "${PYTHON_VERSION}" | sed 's/\.//')"
 TORCH_TAG="torch$(echo "${TORCH_VERSION}" | cut -d. -f1,2 | sed 's/\.//')"
-# VENV_PATH may be overridden in the environment (e.g. local setup reusing ./venv)
-VENV_PATH="${VENV_PATH:-${REPO_PATH}/venv_${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}}"
+ENV_TAG="${PY_TAG}_${CUDA_TAG}_${TORCH_TAG}${DEPS_TAG:+_${DEPS_TAG}}"
+# VENV_PATH / CONDA_ENV_PATH may be overridden in the environment (o3b passes
+# them explicitly so it can activate the same env for `o3b run` / `o3b runi`;
+# the local setup reuses an existing ./venv).
+VENV_PATH="${VENV_PATH:-${REPO_PATH}/venv_${ENV_TAG}}"
+CONDA_ENV_PATH="${CONDA_ENV_PATH:-${PATH_CONDA}/envs/${REPO_NAME}_${ENV_TAG}}"
 
 LOCK_FILE="${PATH_WS}/setup_slurm.lock"
 exec 200>"${LOCK_FILE}"
@@ -55,8 +129,13 @@ flock -x 200   # blocks until no other setup_slurm.sh holds the lock
 echo "=== housecorr3d slurm setup ==="
 echo "  repo  : ${REPO_PATH}"
 echo "  branch: ${BRANCH}"
-echo "  cuda  : ${CUDA_HOME}"
-echo "  venv  : ${VENV_PATH}"
+if _is_true "${USE_CONDA}"; then
+    echo "  cuda  : conda cuda-toolkit ${CUDA_VERSION} (${PATH_CONDA})"
+    echo "  env   : conda ${CONDA_ENV_PATH}"
+else
+    echo "  cuda  : ${CUDA_HOME}"
+    echo "  venv  : ${VENV_PATH}"
+fi
 
 if [ ! -d "${REPO_PATH}" ]; then
     if [ -z "${REPO_URL}" ]; then
@@ -69,6 +148,9 @@ fi
 
 cd "${REPO_PATH}"
 
+# repos cloned by older revisions have the token baked into .git/config
+_git_scrub_token_urls "${REPO_PATH}"
+
 if [ "${PULL}" = "true" ] || [ "${PULL}" = "True" ]; then
     echo "--- git pull origin ${BRANCH} ---"
     git pull origin "${BRANCH}"
@@ -76,9 +158,7 @@ fi
 
 if [ "${PULL_SUBMODULES}" = "true" ] || [ "${PULL_SUBMODULES}" = "True" ]; then
     echo "--- git submodule update ---"
-    if [ -n "${GITHUB_TOKEN}" ]; then
-        git config --global url."https://${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
-    fi
+    # resets submodule URLs to the token-free ones in .gitmodules
     git submodule sync --recursive
     if [ -z "${SKIP_SUBMODULES}" ]; then
         git submodule update --init --recursive
@@ -96,13 +176,52 @@ if [ "${PULL_SUBMODULES}" = "true" ] || [ "${PULL_SUBMODULES}" = "True" ]; then
     fi
 fi
 
-if [ ! -d "${VENV_PATH}" ]; then
-    echo "--- python${PYTHON_VERSION} -m venv ${VENV_PATH} ---"
-    "python${PYTHON_VERSION}" -m venv "${VENV_PATH}"
+if _is_true "${USE_CONDA}"; then
+    if [ ! -x "${PATH_CONDA}/bin/conda" ]; then
+        echo "ERROR: no conda at ${PATH_CONDA}/bin/conda -- install miniconda there first:" >&2
+        echo "  wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh" >&2
+        echo "  bash Miniconda3-latest-Linux-x86_64.sh -b -p ${PATH_CONDA}" >&2
+        exit 1
+    fi
+    # conda's shell hook and activate scripts are not `set -u` clean
+    case $- in *u*) _had_u=1 ;; *) _had_u=0 ;; esac
+    set +u
+    eval "$("${PATH_CONDA}/bin/conda" shell.bash hook)"
+    if [ ! -d "${CONDA_ENV_PATH}" ]; then
+        echo "--- conda create -p ${CONDA_ENV_PATH} python=${PYTHON_VERSION} ---"
+        conda create -p "${CONDA_ENV_PATH}" "python=${PYTHON_VERSION}" -y
+    fi
+    echo "--- activate conda env ${CONDA_ENV_PATH} ---"
+    conda activate "${CONDA_ENV_PATH}"
+    if [ "${_had_u}" = "1" ]; then set -u; fi
+    hash -r   # clear cached PATH lookups (e.g. a ~/.local/bin/pip shadowing the env's pip)
+
+    echo "--- conda install cuda ${CUDA_VERSION} toolchain ---"
+    conda install -y -c nvidia \
+        "cuda-version=${CUDA_VERSION}" "cuda-toolkit=${CUDA_VERSION}" \
+        cusparselt nccl cuda-cupti
+
+    _export_cuda_env "${CONDA_PREFIX}"
+    export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
+
+    # A stale CUDA_HOME/PATH from an earlier shell or module would silently build
+    # the CUDA extensions below against the wrong toolkit.
+    NVCC_VERSION="$("${CUDA_HOME}/bin/nvcc" --version | grep -oP 'release \K[0-9]+\.[0-9]+')"
+    if [ "${NVCC_VERSION}" != "${CUDA_VERSION}" ]; then
+        echo "ERROR: nvcc at ${CUDA_HOME}/bin/nvcc reports version ${NVCC_VERSION}, expected ${CUDA_VERSION}." >&2
+        echo "Check for a stale CUDA_HOME/PATH, or run: conda list -p ${CONDA_ENV_PATH} cuda-toolkit" >&2
+        exit 1
+    fi
+    echo "--- CUDA_HOME=${CUDA_HOME} ---"
+else
+    if [ ! -d "${VENV_PATH}" ]; then
+        echo "--- python${PYTHON_VERSION} -m venv ${VENV_PATH} ---"
+        "python${PYTHON_VERSION}" -m venv "${VENV_PATH}"
+    fi
+    echo "--- activate ${VENV_PATH} ---"
+    # shellcheck source=/dev/null
+    source "${VENV_PATH}/bin/activate"
 fi
-echo "--- activate ${VENV_PATH} ---"
-# shellcheck source=/dev/null
-source "${VENV_PATH}/bin/activate"
 
 echo "--- pip bootstrap ---"
 pip install --upgrade pip setuptools wheel
