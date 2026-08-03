@@ -139,15 +139,19 @@ method:
       beta0: 0.4
       beta1: 0.6
 
-  # training dataset — embedded in method config, not passed externally
-  train_dataset:
-    class_name: HouseCorr3DFrame
-    split: train
-    categories:
-      - ${category}
-
   # training config — mirrors common3d.yaml train block
   train:
+    # training dataset — created lazily by the method (like the pose model):
+    # dataset_name is resolved like `o3b dataset -d <name>` and the remaining
+    # keys override the named config (here: filter to the ablation category).
+    # The bench CLI injects the platform's dataset path overrides. Training
+    # runs before eval whenever the loaded checkpoint's epoch is below
+    # train.epochs (no checkpoint = epoch 0; ckpts without an epoch = complete).
+    dataset_train:
+      dataset_name: hc3d_frame_object_train
+      categories:
+        - ${category}
+
     T: 0.07
     alpha: 0.96
     bank_feats_update: loss_gradient
@@ -161,17 +165,44 @@ method:
     epochs: 40
     epoch_app_start: 20
     epochs_to_next_test: 1
+    # losses are o3b tasks (train.loss.<name>.class_name) ported from
+    # od3d.methods.nemo.method.py / od3d/config/methods/common3d.yaml's
+    # train.loss.appear/geo (see CamApp2D3D / CamGeo2D3D docstrings for what
+    # is and isn't ported). Each task returns (loss, metrics); the batch
+    # metrics are logged to wandb under train/. appear starts at
+    # epoch_app_start; geo runs from epoch 0 (NeMo schedule).
     loss:
       appear:
-        add_clutter: true
-        dense_loss: true
-        dropout: 0.0
+        class_name: CamApp2D3D
         type: cross_entropy_coarse
-        use_mask_object: false
-        use_mask_rgb: true
+        dense_loss: true
+        dense_detach_geo: false
+        dropout: 0.0
+        use_mask_rgb: false      # no rgb_mask modality (no bg-composite) in this pipeline
+        use_mask_object: true    # HouseCorr3DFrame does have fo_mask — restrict to it
         weight: 0.1
-      pose:
-        weight: 0.
+      geo:
+        class_name: CamGeo2D3D
+        mask:
+          weight: 1.0             # 1 - soft IoU (rendered mask vs fo_mask, union detached)
+        mask_mse:
+          weight: 0.0
+        mask_dt:
+          weight: 0.0              # needs mask_dt modality (not produced here) — inert
+        mask_inv_dt:
+          weight: 0.0              # needs mask_inv_dt modality (not produced here) — inert
+        sdf_reg:
+          weight: 0.01             # DMTet SDF-gradient (eikonal) regularizer
+        smooth:
+          weight: 0.0              # no-op for DMTet meshes (matches NeMo)
+        deform_reg:
+          weight: 0.0              # needs instance_deform (not computed in training) — inert
+        deform_smooth_reg:
+          weight: 0.0              # needs instance_deform (not computed in training) — inert
+        deform_latent_reg:
+          type: unit
+          weight: 0.0              # needs instance_deform (not computed in training) — inert
+        down_sample_rate: 8.0      # render mask at (H, W) / rate
     optimizer:
       class_name: torch.optim.Adam
       kwargs:

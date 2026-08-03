@@ -22,6 +22,7 @@ INSTALL_GECO="${INSTALL_GECO:-false}"
 INSTALL_MRF3DTOPO="${INSTALL_MRF3DTOPO:-false}"
 INSTALL_MORPHEUS="${INSTALL_MORPHEUS:-false}"
 INSTALL_MAGICPONY="${INSTALL_MAGICPONY:-false}"
+INSTALL_PARTFIELD="${INSTALL_PARTFIELD:-false}"
 DEPS_TAG="${DEPS_TAG:-}"   # e.g. "densematcher" or "densematcher_diff3f"; appended to venv name
 
 # Morpheus needs pytorch3d (same wheel as diff3f) plus the complete GenPose2
@@ -197,6 +198,17 @@ if [ "${INSTALL_MAGICPONY}" = "true" ] || [ "${INSTALL_MAGICPONY}" = "True" ]; t
     # renderer) and xatlas are already installed above / declared by o3b.
     echo "--- pip install magicpony deps ---"
     pip install --no-build-isolation -e third_party/od3d/third_party/MagicPony
+fi
+
+
+if [ "${INSTALL_PARTFIELD}" = "true" ] || [ "${INSTALL_PARTFIELD}" = "True" ]; then
+    # PartField (https://github.com/nv-tlabs/PartField), feature-extraction
+    # subset vendored under o3b/model/partfield/. The Objaverse checkpoint is
+    # downloaded at runtime by PartFieldModel (→ checkpoints/partfield/).
+    echo "--- pip install partfield deps ---"
+    pip install einops
+    # pre-built wheel matching the torch+cuda combo, e.g. torch-2.6.0+cu124
+    pip install torch-scatter -f "https://data.pyg.org/whl/torch-${TORCH_VERSION}+${CUDA_TAG}.html"
 fi
 
 

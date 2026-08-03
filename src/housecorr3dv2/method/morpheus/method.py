@@ -144,10 +144,11 @@ class MorpheusMethod(Method):
         self.pose_model: Optional[OD3D_Model] = None
         # Note: `method: model` with the `model:` block commented out (oracle mode)
         # leaves pose_estimator["model"] as None → keep pose_model None and use GT pose.
+        # The model itself (e.g. GenPose2) is built lazily on first forward() use:
+        # it is only needed for evaluation, and training must not pay its load cost.
+        self._pose_model_cfg: Optional[dict] = None
         if self.pose_est_method == "model" and pose_estimator.get("model") is not None:
-            self.pose_model = OD3D_Model.create_from_config_or_name(
-                dict(pose_estimator["model"])
-            )
+            self._pose_model_cfg = dict(pose_estimator["model"])
 
         # obj_gl ← obj_morpheus: maps the DMTet mesh frame → canonical (GL) object
         # frame; applied to the predicted mesh before placing it in camera space.
@@ -172,11 +173,55 @@ class MorpheusMethod(Method):
 
         # ── training config ─────────────────────────────────────────────────
         self.train_cfg = dict(train) if train else {}
-        self.train_dataset_cfg = dict(train_dataset) if train_dataset else None
+        # training dataset config lives in train.dataset_train (dataset_name +
+        # overrides); the dataset itself is created lazily on first training
+        # use, like the pose model. Legacy `train_dataset` kwarg still accepted.
+        self.train_dataset_cfg = (
+            dict(self.train_cfg["dataset_train"])
+            if self.train_cfg.get("dataset_train")
+            else (dict(train_dataset) if train_dataset else None)
+        )
+        self._dataset_train = None
 
         # ── checkpoint loading ───────────────────────────────────────────────
+        # The bench runner trains (via needs_training) while the loaded
+        # checkpoint's epoch is below train.epochs. ckpt_epoch is the epoch a
+        # morpheus-native checkpoint was saved at; None means externally /
+        # fully trained (e.g. NeMo ckpts) → eval-only.
+        self.has_checkpoints = False
+        self.ckpt_epoch: Optional[int] = None
         if checkpoints_cats:
             self._load_checkpoints(checkpoints_cats)
+
+    def _get_pose_model(self) -> "OD3D_Model":
+        """Build the pose model (e.g. GenPose2) on first use and cache it.
+
+        Deferred out of __init__ so that training runs never load it — the
+        pose model is only used by forward() during evaluation.
+        """
+        if self.pose_model is None and self._pose_model_cfg is not None:
+            from o3b.model.model import OD3D_Model
+            self.pose_model = OD3D_Model.create_from_config_or_name(
+                dict(self._pose_model_cfg)
+            )
+        return self.pose_model
+
+    def _get_dataset_train(self):
+        """Build the training dataset on first use and cache it.
+
+        Mirrors _get_pose_model: only the config (train.dataset_train) is
+        stored at init; the dataset is created by dataset_name + overrides
+        when training actually runs.
+        """
+        if self._dataset_train is None and self.train_dataset_cfg:
+            from o3b.dataset.dataset import build_dataset_from_config_or_name
+            self._dataset_train = build_dataset_from_config_or_name(
+                dict(self.train_dataset_cfg)
+            )
+            logger.info(
+                f"MorpheusMethod: train dataset ({len(self._dataset_train)} items)"
+            )
+        return self._dataset_train
 
     # ── checkpoint I/O ────────────────────────────────────────────────────
 
@@ -210,6 +255,10 @@ class MorpheusMethod(Method):
                 self.meshes.to(self.device)
                 if "model" in ckpt and ckpt["model"] is not None:
                     self.model.load_state_dict(ckpt["model"])
+                # epoch the checkpoint was trained to (None on older ckpts →
+                # treated as fully trained)
+                self.ckpt_epoch = (int(ckpt["epoch"])
+                                   if ckpt.get("epoch") is not None else None)
 
             elif "net_state_dict" in ckpt:
                 # NeMo format: backbone.* and head.* prefixes map to sub-models
@@ -305,19 +354,37 @@ class MorpheusMethod(Method):
                 continue
 
             logger.info(f"MorpheusMethod: loaded checkpoint for '{cat}' from {fpath}")
+            self.has_checkpoints = True
 
-    def save_checkpoint(self, path: str) -> None:
-        """Save meshes (feature bank) and model state to ``path``."""
+    def needs_training(self) -> bool:
+        """Whether the bench runner should call train_method before eval.
+
+        True when a train dataset is configured and there is no checkpoint,
+        or the checkpoint's saved epoch is below train.epochs (resume).
+        Checkpoints without an epoch (NeMo / older native format) count as
+        fully trained.
+        """
+        if not self.train_dataset_cfg:
+            return False
+        if not self.has_checkpoints:
+            return True
+        if self.ckpt_epoch is None:
+            return False
+        return self.ckpt_epoch < int(self.train_cfg.get("epochs", 40))
+
+    def save_checkpoint(self, path: str, epoch: Optional[int] = None) -> None:
+        """Save meshes (feature bank), model state, and the epoch trained to."""
         import os
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         torch.save(
             {
                 "meshes": self.meshes.state_dict(),
                 "model": self.model.state_dict(),
+                "epoch": epoch,
             },
             path,
         )
-        logger.info(f"MorpheusMethod: saved checkpoint to {path}")
+        logger.info(f"MorpheusMethod: saved checkpoint to {path} (epoch={epoch})")
 
     # ── feature extraction ─────────────────────────────────────────────────
 
@@ -903,7 +970,8 @@ class MorpheusMethod(Method):
             fm = featmap_b[b]  # (F, H_f, W_f)
 
             # ── initial pose ─────────────────────────────────────────────
-            if self.pose_est_method == "model" and self.pose_model is not None:
+            if self.pose_est_method == "model" and self._pose_model_cfg is not None:
+                pose_model = self._get_pose_model()
                 def _to_dev(t):
                     return t[b:b+1].to(self.device) if t is not None else None
                 frames_gt = SimpleNamespace(
@@ -914,7 +982,7 @@ class MorpheusMethod(Method):
                     depth_mask=_to_dev(depth_mask),
                 )
                 with torch.no_grad():
-                    _, frames_pred = self.pose_model.forward(
+                    _, frames_pred = pose_model.forward(
                         frames_gt=frames_gt, frames_pred=None
                     )
                 init_pose = frames_pred.cam_tform4x4_obj_ncds[0]  # (4, 4)
@@ -1328,31 +1396,31 @@ class MorpheusMethod(Method):
         """Train backbone head + mesh feat bank using GT poses.
 
         Args:
-            dataset: Optional dataset override; if None, builds from
-                     ``self.train_dataset_cfg`` set in the config.
+            dataset: Optional dataset override; if None, the dataset is
+                     created lazily from ``train.dataset_train`` (see
+                     ``_get_dataset_train``).
         """
         from torch.utils.data import DataLoader
 
         if dataset is None:
-            if not self.train_dataset_cfg:
-                logger.warning("MorpheusMethod.train: no train_dataset config.")
+            dataset = self._get_dataset_train()
+            if dataset is None:
+                logger.warning("MorpheusMethod.train: no train.dataset_train config.")
                 return
-            from o3b.dataset.dataset import ConfigurableDataset
-            dataset = ConfigurableDataset.from_config(
-                OmegaConf.create(self.train_dataset_cfg)
-            )
 
         train_cfg = self.train_cfg
         epochs = int(train_cfg.get("epochs", 40))
-        T = float(train_cfg.get("T", 0.07))
         epoch_app_start = int(train_cfg.get("epoch_app_start", 0))
 
         dl_cfg = train_cfg.get("dataloader", {})
+        from o3b.data.datatypes.frame_object import collate_frame_objects
+        collate_fn = getattr(dataset, "collate_fn", collate_frame_objects)
         loader = DataLoader(
             dataset,
             batch_size=int(dl_cfg.get("batch_size", 8)),
             num_workers=int(dl_cfg.get("num_workers", 4)),
             pin_memory=bool(dl_cfg.get("pin_memory", True)),
+            collate_fn=collate_fn,
             shuffle=True,
         )
 
@@ -1362,54 +1430,120 @@ class MorpheusMethod(Method):
         params += [p for p in self.model.parameters() if p.requires_grad]
         optimizer = torch.optim.Adam(params, **opt_kwargs)
 
-        loss_cfg = train_cfg.get("loss", {}).get("appear", {})
-        weight_appear = float(loss_cfg.get("weight", 0.1))
-        use_mask_rgb = bool(loss_cfg.get("use_mask_rgb", True))
-        use_mask_obj = bool(loss_cfg.get("use_mask_object", False))
+        # ── loss tasks: appearance (CamApp2D3D) + geometry (CamGeo2D3D) ─────
+        # Built from train.loss.<name>.class_name via the o3b task registry,
+        # ported from od3d.methods.nemo.method.py's train.loss.appear/geo
+        # branches (see the task docstrings for what's ported vs. inert).
+        # Each task returns (loss, metrics); loss is already weighted.
+        from omegaconf import OmegaConf as _OC
+        from o3b.task.task import build_task
+        loss_cfg = train_cfg.get("loss", {}) or {}
 
-        for epoch in range(epochs):
-            for batch in loader:
-                rgb = batch.rgb.to(self.device)
-                cam_tform4x4_obj = batch.cam_tform4x4_obj.to(self.device)
-                cam_intr4x4 = batch.cam_intr4x4.to(self.device)
-                category = batch.category
+        def _build_loss_task(name):
+            cfg = loss_cfg.get(name) or {}
+            if not cfg.get("class_name"):
+                return None
+            task = build_task(_OC.create(dict(cfg)))
+            is_active = getattr(task, "is_active", None)
+            if callable(is_active) and not is_active():
+                return None
+            return task
 
-                featmap = self._extract_featmap(rgb)  # (B, F, H_f, W_f)
-                B = rgb.shape[0]
+        task_appear = _build_loss_task("appear")
+        task_geo = _build_loss_task("geo")
 
-                loss_app = torch.tensor(0.0, device=self.device)
-
-                if epoch >= epoch_app_start and weight_appear > 0:
-                    for b in range(B):
-                        cat_name = self.categories[int(category[b])]
-                        cat_idx = self.cat_to_idx[cat_name]
-                        bank = self.meshes.get_feats_with_mesh_id(cat_idx).unsqueeze(0)  # (1, V, F)
-
-                        sim_dense = self.meshes.get_sim_feats2d_img_to_all(
-                            feats2d_img=featmap[b:b+1],
-                            imgs_sizes=torch.tensor([[rgb.shape[-2], rgb.shape[-1]]]),
-                            cams_tform4x4_obj=cam_tform4x4_obj[b:b+1],
-                            cams_intr4x4=cam_intr4x4[b:b+1],
-                            objects_ids=cat_idx,
-                            add_clutter=bool(loss_cfg.get("add_clutter", True)),
-                            dense=True,
-                            sim_temp=T,
-                        )  # (1, V(+1), H_f, W_f)
-
-                        # NLL: log-softmax over vertex dim, maximize diagonal
-                        log_probs = F.log_softmax(sim_dense, dim=1)
-                        loss_app = loss_app + (-log_probs[:, :sim_dense.shape[1]-1].mean())
-
-                    loss_app = loss_app / B
-
-                loss = weight_appear * loss_app
-                optimizer.zero_grad()
-                loss.backward()
-                optimizer.step()
-
-            logger.info(f"Epoch {epoch}/{epochs} loss_app={loss_app.item():.4f}")
+        # ── wandb (optional): per-batch loss reporting ───────────────────────
+        _wb = None
+        try:
+            import wandb as _wb_mod
+            if _wb_mod.run is not None:
+                _wb = _wb_mod
+        except ImportError:
+            pass
 
         ckpt_dir = train_cfg.get("checkpoint_dir")
-        if ckpt_dir:
-            import os
-            self.save_checkpoint(os.path.join(ckpt_dir, "morpheus.ckpt"))
+
+        # resume from the loaded checkpoint's epoch (0 without a checkpoint)
+        start_epoch = int(self.ckpt_epoch or 0)
+        if start_epoch >= epochs:
+            logger.info(f"MorpheusMethod.train: checkpoint epoch {start_epoch} "
+                        f">= epochs {epochs}, nothing to train.")
+            return
+        if start_epoch > 0:
+            logger.info(f"MorpheusMethod.train: resuming at epoch {start_epoch}/{epochs}")
+
+        from tqdm import tqdm
+        for epoch in range(start_epoch, epochs):
+            bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}")
+            for batch in bar:
+                # move the fields the loss tasks read onto the compute device
+                batch.rgb = batch.rgb.to(self.device)
+                batch.cam_tform4x4_obj = batch.cam_tform4x4_obj.to(self.device)
+                if batch.cam_tform4x4_obj_ncds is not None:
+                    batch.cam_tform4x4_obj_ncds = batch.cam_tform4x4_obj_ncds.to(self.device)
+                batch.cam_intr4x4 = batch.cam_intr4x4.to(self.device)
+                if batch.fo_mask is not None:
+                    batch.fo_mask = batch.fo_mask.to(self.device)
+                if batch.depth is not None:
+                    batch.depth = batch.depth.to(self.device)
+                category = batch.category
+                B = batch.rgb.shape[0]
+
+                # (B,) mesh/category index; batch.category holds names
+                # (HouseCorr3DFrame) or ids
+                def _cat_idx(b):
+                    cat_b = category[b] if category is not None else 0
+                    cat_name = cat_b if isinstance(cat_b, str) else self.categories[int(cat_b)]
+                    return self.cat_to_idx[cat_name]
+                objects_ids = torch.tensor([_cat_idx(b) for b in range(B)],
+                                           dtype=torch.long, device=self.device)
+
+                # re-extract mesh verts/feats from the SDF/feat MLPs with
+                # gradients (DMTet marching tets): without this the cached
+                # init tensors are constants and only _feat_clutter trains
+                if hasattr(self.meshes, "update_verts"):
+                    self.meshes.update_verts(require_grad=True)
+
+                loss = torch.tensor(0.0, device=self.device)
+                metrics: dict = {}
+
+                if task_geo is not None:
+                    # both tasks already scale their return by their own
+                    # (possibly per-sub-loss) weight — see task docstrings
+                    loss_geo, geo_metrics = task_geo(
+                        batch, meshes=self.meshes, objects_ids=objects_ids,
+                    )
+                    loss = loss + loss_geo
+                    metrics.update(geo_metrics)
+
+                if task_appear is not None and epoch >= epoch_app_start:
+                    featmap = self._extract_featmap(batch.rgb)  # (B, F, H_f, W_f)
+                    loss_app, app_metrics = task_appear(
+                        batch, meshes=self.meshes, featmap=featmap,
+                        objects_ids=objects_ids,
+                    )
+                    loss = loss + loss_app
+                    metrics.update(app_metrics)
+
+                # before epoch_app_start (or with all weights 0) the loss is a
+                # constant zero with no graph — nothing to backpropagate
+                if loss.requires_grad:
+                    optimizer.zero_grad()
+                    loss.backward()
+                    optimizer.step()
+
+                metrics["loss"] = float(loss.detach())
+                if _wb is not None:
+                    _wb.log({f"train/{k}": v for k, v in metrics.items()}
+                            | {"train/epoch": epoch})
+                bar.set_postfix({k: round(v, 4) for k, v in metrics.items()})
+
+            logger.info(f"Epoch {epoch}/{epochs} " +
+                        " ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
+
+            # save every epoch so an interrupted run resumes where it stopped
+            if ckpt_dir:
+                import os
+                self.save_checkpoint(os.path.join(ckpt_dir, "morpheus.ckpt"),
+                                     epoch=epoch + 1)
+                self.ckpt_epoch = epoch + 1
