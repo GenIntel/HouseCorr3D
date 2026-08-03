@@ -18,7 +18,7 @@ git submodule update --init --recursive
 Install all packages in editable mode:
 
 ```bash
-bash setup/setup_slurm.sh
+bash third_party/o3b/setup/setup_slurm.sh
 ```
 
 ## Datasets
