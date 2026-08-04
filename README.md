@@ -50,6 +50,14 @@ o3b dataset viz -d opentt
 o3b dataset viz -d opentt --frames-per-scene 4
 ```
 
+Datasets that only live on the cluster can be viewed remotely: `--remote` starts
+the viewer in an interactive job on the platform's compute node and tunnels its
+viser port to `http://localhost:8080` (change with `--port`).
+
+```bash
+o3b dataset viz -d hc3d_frame_object_train_1k_cat_sharded -p slurm_lmbl40 --remote
+```
+
 ## Benchmark
 
 ### Run locally

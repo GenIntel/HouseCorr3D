@@ -47,6 +47,11 @@ o3b dataset viz -d hc3d_object --render    # pyrender strip (matplotlib)
 o3b dataset viz -d hc3d_frame_object       # 2-D overlay browser (matplotlib)
 o3b dataset viz -d hc3d_frame_object_pair  # viser 3-D pair browser
 
+# Visualise data that only exists on the cluster: starts an interactive srun on
+# the platform's compute node and tunnels the remote viser port to localhost
+o3b dataset viz -d hc3d_frame_object_train_1k_cat_sharded -p slurm_lmbl40 --remote
+o3b dataset viz -d hc3d_object --port 8090   # pin the viser port (local or --remote side)
+
 # Axis-convention helper
 o3b dataset tform -d hc3d_object
 ```
