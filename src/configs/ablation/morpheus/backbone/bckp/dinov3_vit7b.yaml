@@ -1,0 +1,17 @@
+# DINOv3 ViT-7B/16.
+#
+#   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+#                 -a method/frame_object/morpheus.yaml,morpheus/backbone
+#
+# DINOv3 weights are gated: o3b.model.dino.DINOv2 takes `weights` as a
+# {hub_model: signed_url} dict and does torch.hub.load(..., weights=weights[hub_model]).
+# platform.credentials.weights currently only carries vits16/vits16plus/vitb16/vitl16 —
+# add a "dinov3_vit7b16" entry (configs/platform/credentials/custom/default_custom.yaml,
+# where the URL is presently commented out) before running this ablation.
+
+backbone:
+  hub_repo: facebookresearch/dinov3
+  hub_model: dinov3_vit7b16
+  downsample_rate: 16
+  weights: ${platform.credentials.weights}
+  out_dim: 4096

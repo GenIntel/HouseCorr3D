@@ -11,6 +11,24 @@ platform:
     # creates venv_py310_cu124_torch26_densematcher and installs deps there
 
 
+# ── DINO backbone, factored out so ablations can swap it ──────────────────────
+# The feature backbone is referenced by interpolation in three places below
+# (model.models[0], the ResNetHead's in_dim, and instance_deform_net.resnet's
+# in_dim), which must stay consistent. Overriding `models` from an ablation is
+# not possible piecewise — OmegaConf replaces lists wholesale — so ablations in
+# ablation/morpheus/backbone/ override these keys instead.
+#   out_dim  = the ViT's embed_dim (what the heads consume)
+#   downsample_rate / patch size: 14 for DINOv2, 16 for DINOv3
+#   weights  = "default" for DINOv2 (torch.hub pretrained); DINOv3 is gated and
+#              needs the signed-URL dict from platform.credentials.weights
+backbone:
+  class_name: DINOv2          # the DINOv2 wrapper also drives DINOv3 hub models
+  hub_repo: facebookresearch/dinov2
+  hub_model: dinov2_vits14
+  downsample_rate: 14
+  weights: default
+  out_dim: 384
+
 method:
   class_name: MorpheusMethod
   device: cuda:0
@@ -29,18 +47,18 @@ method:
   model:
     class_name: SequentialModel
     models:
-      - class_name: DINOv2
-        downsample_rate: 14
+      - class_name: ${backbone.class_name}
+        downsample_rate: ${backbone.downsample_rate}
         freeze: true
-        hub_model: dinov2_vits14
-        hub_repo: facebookresearch/dinov2
+        hub_model: ${backbone.hub_model}
+        hub_repo: ${backbone.hub_repo}
         layers_returned:
           - 0
-        weights: default
+        weights: ${backbone.weights}
         transform_rgb_uint8_to_float: false  # loader already returns float32 [0,1]
         transform_rgb_normalize: true        # apply ImageNet mean/std
       - class_name: ResNetHead
-        in_dim: 384                          # DINOv2 ViT-S out_dim
+        in_dim: ${backbone.out_dim}          # backbone embed_dim (ViT-S: 384)
         block_type: bottleneck
         conv_blocks:
           out_conv1x1: [false, false, true]
@@ -70,7 +88,7 @@ method:
         dropout: 0
     resnet:
       class_name: ResNetHead
-      in_dim: 384                # DINOv2 ViT-S backbone featmap channels
+      in_dim: ${backbone.out_dim}  # backbone featmap channels (ViT-S: 384)
       block_type: bottleneck
       conv_blocks:
         out_conv1x1: [false, false, false, false]
