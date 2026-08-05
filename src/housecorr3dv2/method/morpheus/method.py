@@ -190,6 +190,11 @@ class MorpheusMethod(Method):
         # fully trained (e.g. NeMo ckpts) → eval-only.
         self.has_checkpoints = False
         self.ckpt_epoch: Optional[int] = None
+        # verts the instance-deform head expects, when a NeMo checkpoint pins
+        # them to the DMTet (obj_morpheus) frame; None → the head runs on the
+        # meshes' current (canonical GL) verts, which is what native training
+        # trained it on.
+        self._verts_obj_morpheus: Optional[torch.Tensor] = None
         if checkpoints_cats:
             self._load_checkpoints(checkpoints_cats)
 
@@ -255,6 +260,12 @@ class MorpheusMethod(Method):
                 self.meshes.to(self.device)
                 if "model" in ckpt and ckpt["model"] is not None:
                     self.model.load_state_dict(ckpt["model"])
+                if (ckpt.get("instance_deform_head") is not None
+                        and self.instance_deform_head is not None):
+                    self.instance_deform_head.load_state_dict(
+                        ckpt["instance_deform_head"],
+                    )
+                    self.instance_deform_head.to(self.device)
                 # epoch the checkpoint was trained to (None on older ckpts →
                 # treated as fully trained)
                 self.ckpt_epoch = (int(ckpt["epoch"])
@@ -380,6 +391,12 @@ class MorpheusMethod(Method):
             {
                 "meshes": self.meshes.state_dict(),
                 "model": self.model.state_dict(),
+                # trained alongside the rest whenever the deform regularizers
+                # are active — must round-trip or training restarts from init
+                "instance_deform_head": (
+                    self.instance_deform_head.state_dict()
+                    if self.instance_deform_head is not None else None
+                ),
                 "epoch": epoch,
             },
             path,
@@ -899,6 +916,110 @@ class MorpheusMethod(Method):
 
     # ── per-side inference ─────────────────────────────────────────────────
 
+    # ── instance deformation (NeMo inst_def6d) ─────────────────────────────
+
+    def _forward_instance_deform_head(self, backbone_fm, verts, require_grad=False):
+        """Run the inst_def6d head: backbone featmap → latent → per-vertex 6D affine.
+
+        Args:
+            backbone_fm: (B, Fb, Hf, Wf) backbone feature map.
+            verts: (V, 3) canonical verts, in the frame the head expects.
+            require_grad: keep the graph (training) or run under no_grad (eval).
+        Returns:
+            (deformed_verts, latent): ((B, V, 3), (B, L)), or (None, None) when
+            no head is configured.
+        """
+        if self.instance_deform_head is None or verts is None:
+            return None, None
+        B = backbone_fm.shape[0]
+        with torch.set_grad_enabled(require_grad):
+            # latent from the backbone featmap via the resnet encoder
+            rp = SimpleNamespace(featmap=backbone_fm, feat=None)
+            _, rp = self.instance_deform_head.resnet.forward(frames_gt=rp, frames_pred=rp)
+            latent = rp.feat  # (B, L)
+            verts = verts.to(self.device).float()  # (V, 3)
+            cp = SimpleNamespace(
+                pts3d=verts[None].expand(B, -1, -1),
+                latent=latent, latent_mu=None, latent_logvar=None,
+                feat=None, feat_mu=None, feat_logvar=None,
+            )
+            _, cp = self.instance_deform_head.forward(frames_gt=cp, frames_pred=cp)
+            out6d = cp.feat  # (B, V, 6)
+            if self.instance_deform_affine:
+                deformed = (out6d[..., :3] + 1.0) * verts[None] + out6d[..., 3:]
+            else:
+                deformed = verts[None] + out6d[..., :3]
+        return deformed, latent
+
+    @property
+    def _inst_def_active(self) -> bool:
+        """Whether the instance-deform head has passed train.epoch_inst_def_start.
+
+        NeMo gates *every* ``get_instance_deform`` call — train_step, test and
+        inference_batch — on ``epoch_inst_def_start <= scheduler.last_epoch``
+        (od3d.methods.nemo.method). At eval time the analogue of last_epoch is
+        the epoch the loaded/just-trained checkpoint reached; checkpoints
+        without an epoch (NeMo format) count as fully trained. Without any
+        checkpoint the head is at its random init, so it stays off.
+        """
+        if self.instance_deform_head is None:
+            return False
+        if self.ckpt_epoch is not None:
+            return self.ckpt_epoch >= int(
+                self.train_cfg.get("epoch_inst_def_start", 0)
+            )
+        return self.has_checkpoints
+
+    def _get_instance_deform(self, backbone_fm, objects_ids):
+        """Build the ``instance_deform`` the training losses consume.
+
+        Mirrors ``od3d.methods.nemo.method``'s
+        ``self.meshes.get_instance_deform(backbone_out, ...)`` in train_step:
+        the geometry losses (deform_reg / deform_smooth_reg / deform_latent_reg)
+        and the renders are all evaluated on the per-instance deformed mesh.
+
+        Deformation is expressed as an offset w.r.t. the *current* DMTet verts
+        (not the checkpoint's obj_morpheus verts, which only exist when a NeMo
+        checkpoint was loaded), so this works when training from scratch.
+
+        Returns:
+            OD3D_Meshes_Deform with verts_deform (B, V_max, 3) padded per the
+            meshes' convention and latent (B, L), or None.
+        """
+        if self.instance_deform_head is None:
+            return None
+        from o3b.cv.geometry.objects3d.meshes.meshes import OD3D_Meshes_Deform
+
+        B = backbone_fm.shape[0]
+        V_max = self.meshes.verts_counts_max
+        verts_deform = torch.zeros(
+            (B, V_max, 3), device=self.device, dtype=torch.float32,
+        )
+        latent = None
+        # one head pass per distinct mesh id (a single category in these
+        # ablations); verts counts differ per mesh, hence the padded buffer
+        for mesh_id in objects_ids.unique():
+            sel = (objects_ids == mesh_id).nonzero(as_tuple=True)[0]
+            verts = self.meshes.get_verts_with_mesh_id(mesh_id=int(mesh_id))  # (V, 3)
+            deformed, latent_sel = self._forward_instance_deform_head(
+                backbone_fm[sel], verts, require_grad=True,
+            )
+            if deformed is None:
+                return None
+            verts_deform = verts_deform.index_put(
+                (sel,), torch.nn.functional.pad(
+                    deformed - verts[None], (0, 0, 0, V_max - verts.shape[0]),
+                ),
+            )
+            if latent_sel is not None:
+                if latent is None:
+                    latent = torch.zeros(
+                        (B, latent_sel.shape[-1]), device=self.device,
+                        dtype=latent_sel.dtype,
+                    )
+                latent = latent.index_put((sel,), latent_sel)
+        return OD3D_Meshes_Deform(verts_deform=verts_deform, latent=latent)
+
     def _predict_side(self, batch, prefix: str) -> None:
         """Predict pose and mesh for one side of a pair (or a single frame).
 
@@ -922,31 +1043,24 @@ class MorpheusMethod(Method):
             featmap_b, backbone_fm = self._extract_featmaps(rgb.to(self.device))  # (B, F, Hf, Wf), (B, Fb, Hf, Wf)
 
         # ── instance deformation: per-image 6D affine per vertex (NeMo inst_def6d) ─
-        # deformed verts computed in the DMTet (obj_morpheus) frame the net was
-        # trained on, then rotated into the canonical GL frame.
+        # Gated by train.epoch_inst_def_start like NeMo's inference_batch: an
+        # under-trained head must not deform the mesh. With a NeMo checkpoint
+        # the head expects verts in the DMTet (obj_morpheus) frame, so the
+        # deformed verts are rotated into the canonical GL frame afterwards;
+        # natively trained heads already run in the GL frame.
         deformed_verts_gl = None  # (B, V, 3)
-        if (self.instance_deform_head is not None
-                and getattr(self, "_verts_obj_morpheus", None) is not None):
+        if self._inst_def_active:
+            verts_inst_def = self._verts_obj_morpheus
+            needs_gl_tform = verts_inst_def is not None
+            if verts_inst_def is None:
+                verts_inst_def = self.meshes.verts.detach()
             try:
-                with torch.no_grad():
-                    from o3b.cv.geometry.transform import transf3d_broadcast as _t3d_
-                    # latent from the backbone featmap via the resnet encoder
-                    rp = SimpleNamespace(featmap=backbone_fm, feat=None)
-                    _, rp = self.instance_deform_head.resnet.forward(frames_gt=rp, frames_pred=rp)
-                    latent = rp.feat  # (B, 256)
-                    verts_m = self._verts_obj_morpheus.to(self.device).float()  # (V, 3)
-                    cp = SimpleNamespace(
-                        pts3d=verts_m[None].expand(B, -1, -1),
-                        latent=latent, latent_mu=None, latent_logvar=None,
-                        feat=None, feat_mu=None, feat_logvar=None,
-                    )
-                    _, cp = self.instance_deform_head.forward(frames_gt=cp, frames_pred=cp)
-                    out6d = cp.feat  # (B, V, 6)
-                    if self.instance_deform_affine:
-                        deformed_m = (out6d[..., :3] + 1.0) * verts_m[None] + out6d[..., 3:]
-                    else:
-                        deformed_m = verts_m[None] + out6d[..., :3]
-                    if self.obj_gl_tform4x4_obj_morpheus is not None:
+                from o3b.cv.geometry.transform import transf3d_broadcast as _t3d_
+                deformed_m, _ = self._forward_instance_deform_head(
+                    backbone_fm, verts_inst_def, require_grad=False,
+                )
+                if deformed_m is not None:
+                    if needs_gl_tform and self.obj_gl_tform4x4_obj_morpheus is not None:
                         deformed_verts_gl = _t3d_(
                             deformed_m, self.obj_gl_tform4x4_obj_morpheus.float(),
                         )
@@ -1410,7 +1524,17 @@ class MorpheusMethod(Method):
 
         train_cfg = self.train_cfg
         epochs = int(train_cfg.get("epochs", 40))
+        # NeMo schedule (od3d.methods.nemo.method), all compared against the
+        # 0-based epoch (there = self.scheduler.last_epoch):
+        #   epoch_app_start                    appearance loss starts
+        #   epoch_inst_def_start               instance deform starts
+        #   epoch_cat_verts_requires_grad_stop category geometry (DMTet SDF)
+        #                                      stops receiving gradients
         epoch_app_start = int(train_cfg.get("epoch_app_start", 0))
+        epoch_inst_def_start = int(train_cfg.get("epoch_inst_def_start", 0))
+        epoch_cat_verts_stop = int(
+            train_cfg.get("epoch_cat_verts_requires_grad_stop", 9999999)
+        )
 
         dl_cfg = train_cfg.get("dataloader", {})
         from o3b.data.datatypes.frame_object import collate_frame_objects
@@ -1428,9 +1552,17 @@ class MorpheusMethod(Method):
         opt_kwargs = dict(optim_cfg.get("kwargs", {"lr": 1e-4, "weight_decay": 1e-4}))
         params = list(self.meshes.parameters())
         params += [p for p in self.model.parameters() if p.requires_grad]
+        # the inst_def6d head is built at eval() on the method (not inside
+        # self.meshes), so it needs to be trained explicitly — otherwise
+        # deform_reg / deform_smooth_reg have no parameters to act on
+        if self.instance_deform_head is not None:
+            self.instance_deform_head.train()
+            params += [p for p in self.instance_deform_head.parameters()
+                       if p.requires_grad]
         optimizer = torch.optim.Adam(params, **opt_kwargs)
 
-        # ── loss tasks: appearance (CamApp2D3D) + geometry (CamGeo2D3D) ─────
+        # ── loss tasks: appearance (CamApp2D3D) + 2D geometry (CamGeo2D3D)
+        #    + object-space regularizers (ObjGeo3D) ────────────────────────────
         # Built from train.loss.<name>.class_name via the o3b task registry,
         # ported from od3d.methods.nemo.method.py's train.loss.appear/geo
         # branches (see the task docstrings for what's ported vs. inert).
@@ -1451,6 +1583,16 @@ class MorpheusMethod(Method):
 
         task_appear = _build_loss_task("appear")
         task_geo = _build_loss_task("geo")
+        # object-space regularizers (sdf / smooth / deform); no camera or image
+        task_obj_geo = _build_loss_task("obj_geo")
+
+        # instance deformation is only worth computing when something consumes
+        # it: the deform regularizers, or the renders/features it deforms.
+        # Gated by train.epoch_inst_def_start like NeMo's train_step.
+        use_inst_def = self.instance_deform_head is not None and (
+            task_geo is not None or task_appear is not None
+            or task_obj_geo is not None
+        )
 
         # ── wandb (optional): per-batch loss reporting ───────────────────────
         _wb = None
@@ -1460,6 +1602,10 @@ class MorpheusMethod(Method):
                 _wb = _wb_mod
         except ImportError:
             pass
+
+        # qualitative logging: the first N batches of every epoch also render
+        # their loss-task images (CamGeo2D3D: rendered vs. GT mask)
+        qualit_log_batches = int(train_cfg.get("qualit_log_batches", 1))
 
         ckpt_dir = train_cfg.get("checkpoint_dir")
 
@@ -1473,9 +1619,25 @@ class MorpheusMethod(Method):
             logger.info(f"MorpheusMethod.train: resuming at epoch {start_epoch}/{epochs}")
 
         from tqdm import tqdm
+        from o3b.cv.geometry.objects3d.dmtet_x_gaussians import DMTet_x_Gaussians
         for epoch in range(start_epoch, epochs):
+            # NeMo train_epoch: from this epoch on the shared (category-level)
+            # geometry is frozen — set_verts_requires_grad(False) both detaches
+            # the marching-tets output and freezes the SDF MLP params, so shape
+            # adaptation is left to the per-instance deform head. The vertex
+            # features keep training (require_feats_grad below).
+            if (epoch >= epoch_cat_verts_stop
+                    and getattr(self.meshes, "verts_requires_grad", False)):
+                logger.info(
+                    f"MorpheusMethod.train: epoch {epoch} >= "
+                    f"epoch_cat_verts_requires_grad_stop {epoch_cat_verts_stop}, "
+                    f"freezing category verts."
+                )
+                self.meshes.set_verts_requires_grad(False)
+
             bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}")
-            for batch in bar:
+            for batch_idx, batch in enumerate(bar):
+                return_qualit = _wb is not None and batch_idx < qualit_log_batches
                 # move the fields the loss tasks read onto the compute device
                 batch.rgb = batch.rgb.to(self.device)
                 batch.cam_tform4x4_obj = batch.cam_tform4x4_obj.to(self.device)
@@ -1484,6 +1646,13 @@ class MorpheusMethod(Method):
                 batch.cam_intr4x4 = batch.cam_intr4x4.to(self.device)
                 if batch.fo_mask is not None:
                     batch.fo_mask = batch.fo_mask.to(self.device)
+                if batch.fo_mask_dt is not None:
+                    batch.fo_mask_dt = batch.fo_mask_dt.to(self.device)
+                # amodal mask + its DT (CamGeo2D3D's use_mask_amodal)
+                if batch.fo_mask_amodal is not None:
+                    batch.fo_mask_amodal = batch.fo_mask_amodal.to(self.device)
+                if batch.fo_mask_amodal_dt is not None:
+                    batch.fo_mask_amodal_dt = batch.fo_mask_amodal_dt.to(self.device)
                 if batch.depth is not None:
                     batch.depth = batch.depth.to(self.device)
                 category = batch.category
@@ -1500,27 +1669,73 @@ class MorpheusMethod(Method):
 
                 # re-extract mesh verts/feats from the SDF/feat MLPs with
                 # gradients (DMTet marching tets): without this the cached
-                # init tensors are constants and only _feat_clutter trains
-                if hasattr(self.meshes, "update_verts"):
-                    self.meshes.update_verts(require_grad=True)
+                # init tensors are constants and only _feat_clutter trains.
+                # Mirrors NeMo train_batch: require_grad is left to default to
+                # meshes.verts_requires_grad, so the geometry stops taking
+                # gradients after epoch_cat_verts_requires_grad_stop while
+                # require_feats_grad=True keeps the vertex features training.
+                if isinstance(self.meshes, DMTet_x_Gaussians):
+                    self.meshes.update_dmtet(require_feats_grad=True)
+                elif hasattr(self.meshes, "update_verts"):
+                    self.meshes.update_verts(
+                        require_grad=getattr(
+                            self.meshes, "verts_requires_grad", True,
+                        ),
+                    )
 
                 loss = torch.tensor(0.0, device=self.device)
                 metrics: dict = {}
+                qualit: dict = {}
+
+                # featmaps are needed by the appearance loss (head featmap) and
+                # by the instance deform head (backbone featmap); extract once
+                need_app = task_appear is not None and epoch >= epoch_app_start
+                need_inst_def = use_inst_def and epoch >= epoch_inst_def_start
+                featmap = backbone_fm = None
+                if need_app or need_inst_def:
+                    featmap, backbone_fm = self._extract_featmaps(batch.rgb)
+
+                # per-instance mesh deformation, threaded into both losses like
+                # NeMo's train_step (get_geo_loss / appearance both receive it)
+                instance_deform = (
+                    self._get_instance_deform(backbone_fm, objects_ids)
+                    if need_inst_def else None
+                )
 
                 if task_geo is not None:
                     # both tasks already scale their return by their own
-                    # (possibly per-sub-loss) weight — see task docstrings
-                    loss_geo, geo_metrics = task_geo(
+                    # (possibly per-sub-loss) weight — see task docstrings.
+                    # with return_qualit the task appends a dict of images
+                    # (rendered vs. GT mask) to its (loss, metrics) return
+                    geo_out = task_geo(
                         batch, meshes=self.meshes, objects_ids=objects_ids,
+                        instance_deform=instance_deform,
+                        return_qualit=return_qualit,
                     )
+                    loss_geo, geo_metrics = geo_out[0], geo_out[1]
+                    if len(geo_out) > 2:
+                        qualit.update(geo_out[2])
                     loss = loss + loss_geo
                     metrics.update(geo_metrics)
 
-                if task_appear is not None and epoch >= epoch_app_start:
-                    featmap = self._extract_featmap(batch.rgb)  # (B, F, H_f, W_f)
+                if task_obj_geo is not None:
+                    # batch is only read by pcl_cd (for the GT meshes);
+                    # return_qualit adds predicted-vs-GT object images
+                    obj_out = task_obj_geo(
+                        batch, meshes=self.meshes, objects_ids=objects_ids,
+                        instance_deform=instance_deform,
+                        return_qualit=return_qualit,
+                    )
+                    loss_obj, obj_metrics = obj_out[0], obj_out[1]
+                    if len(obj_out) > 2:
+                        qualit.update(obj_out[2])
+                    loss = loss + loss_obj
+                    metrics.update(obj_metrics)
+
+                if need_app:
                     loss_app, app_metrics = task_appear(
                         batch, meshes=self.meshes, featmap=featmap,
-                        objects_ids=objects_ids,
+                        objects_ids=objects_ids, instance_deform=instance_deform,
                     )
                     loss = loss + loss_app
                     metrics.update(app_metrics)
@@ -1534,16 +1749,29 @@ class MorpheusMethod(Method):
 
                 metrics["loss"] = float(loss.detach())
                 if _wb is not None:
-                    _wb.log({f"train/{k}": v for k, v in metrics.items()}
-                            | {"train/epoch": epoch})
+                    wb_log = {f"train/{k}": v for k, v in metrics.items()}
+                    wb_log["train/epoch"] = epoch
+                    for k, v in qualit.items():
+                        wb_log[f"train/qualit/{k}"] = _wb.Image(v)
+                    _wb.log(wb_log)
                 bar.set_postfix({k: round(v, 4) for k, v in metrics.items()})
 
             logger.info(f"Epoch {epoch}/{epochs} " +
                         " ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
+
+            # epoch is 0-based, so after finishing it the method stands at
+            # epoch + 1 (NeMo's scheduler.last_epoch after scheduler.step())
+            self.ckpt_epoch = epoch + 1
 
             # save every epoch so an interrupted run resumes where it stopped
             if ckpt_dir:
                 import os
                 self.save_checkpoint(os.path.join(ckpt_dir, "morpheus.ckpt"),
                                      epoch=epoch + 1)
-                self.ckpt_epoch = epoch + 1
+                # NeMo additionally snapshots the category-level model at the
+                # epoch its geometry freezes (nemo_cat.ckpt)
+                if epoch + 1 == epoch_cat_verts_stop:
+                    self.save_checkpoint(
+                        os.path.join(ckpt_dir, "morpheus_cat.ckpt"),
+                        epoch=epoch + 1,
+                    )

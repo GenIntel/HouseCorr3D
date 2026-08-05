@@ -58,6 +58,9 @@ defaults:
 # o3b bench viz -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml,ckpts/common3d/common3d.yaml,category/housecorr3d
 
 
+# o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml
+# o3b bench run -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/common3d.yaml
+
 # Camera-space 3D-correspondence benchmark over frame-object pairs.
 
 # Each sample is an ObjectPair whose src/trgt objects are FrameObjects
@@ -75,7 +78,18 @@ defaults:
 
 # GenPose2 predicted poses (uncomment to use):
 method:
- class_name: DefaultMethod
+  class_name: DefaultMethod
+
+  # training config — methods that train (e.g. morpheus) build this dataset
+  # lazily from train.dataset_train: `dataset_name` is resolved like
+  # `o3b dataset -d <name>` and the remaining keys are merged on top of it
+  # before that config's ${...} are resolved — so overriding `category` also
+  # updates its categories and sharded_name (..._c${category}).
+  train:
+    dataset_train:
+      dataset_name: hc3d_frame_object_train_1k_cat_sharded
+      category: ${category}
+      img_size: ${img_size}
 
 task:
   class_name: CamCrsp3DNNTask

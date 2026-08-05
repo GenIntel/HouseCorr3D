@@ -1,0 +1,9 @@
+# Morpheus training dataset with mc16 GT meshes (the default resolution).
+#
+#   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+#                 -a method/frame_object/morpheus.yaml,morpheus/dataset
+
+method:
+  train:
+    dataset_train:
+      dataset_name: hc3d_frame_object_train_1k_mc16_cat_sharded

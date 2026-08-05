@@ -105,6 +105,22 @@ method:
     tet_res: 16
     verts_requires_grad: true
 
+    # ── initial DMTet geometry, in the NCDS frame the training poses use ──────
+    # o3b.io._load_mesh normalises every GT mesh so its longest axis spans
+    # [-1, 1] (centered). So in NCDS a GT object has a longest-axis half-extent
+    # of exactly 1.0, and is smaller than that along its other two axes.
+    #
+    # init_radius sizes the tetrahedral grid: it spans +-1.1 * init_radius, and
+    # that is the hard limit on what the SDF can ever represent. It must stay
+    # >= 1/1.1 ~= 0.91 so the grid still covers a GT object's longest axis —
+    # do NOT shrink it to match the object.
+    init_radius: 1.0
+    # init_sphere_radius is the radius of the sphere the SDF is *seeded* with.
+    # The default (= init_radius) starts at the circumscribing sphere, which is
+    # much larger than a typical (elongated) object and leaves the silhouette
+    # losses fitting from far outside. 0.5 starts near the GT's mean extent.
+    init_sphere_radius: 0.5
+
   # initial-pose estimation
   pose_estimator:
     method: model              # "sample_uniform" | "sample_nn_pnp" | "model"
@@ -148,7 +164,7 @@ method:
     # runs before eval whenever the loaded checkpoint's epoch is below
     # train.epochs (no checkpoint = epoch 0; ckpts without an epoch = complete).
     dataset_train:
-      dataset_name: hc3d_frame_object_train
+      dataset_name: hc3d_frame_object_train_1k_cat_sharded #hc3d_frame_object_train
       categories:
         - ${category}
 
@@ -157,20 +173,32 @@ method:
     bank_feats_update: loss_gradient
     batch_accumulate_to_next_step: 2
     dataloader:
-      batch_size: 12
+      batch_size: 30
       num_workers: 8
       pin_memory: true
     early_stopping: true
     early_stopping_score: pose/acc_pi18
+    # first N batches of every epoch also log the loss tasks' qualitative
+    # images to wandb under train/qualit/ (CamGeo2D3D: rendered vs GT mask)
+    qualit_log_batches: 1
     epochs: 40
+    # NeMo two-stage schedule (od3d.methods.nemo.method), all compared against
+    # the 0-based epoch: up to epoch 20 only the shared category geometry
+    # (DMTet SDF) is fitted from the silhouette losses; from epoch 20 that
+    # geometry is frozen (SDF params + marching-tets output detached, vertex
+    # features keep training) and the appearance loss plus the per-instance
+    # deformation head take over.
     epoch_app_start: 20
+    epoch_inst_def_start: 20
+    epoch_cat_verts_requires_grad_stop: 20
+
     epochs_to_next_test: 1
     # losses are o3b tasks (train.loss.<name>.class_name) ported from
     # od3d.methods.nemo.method.py / od3d/config/methods/common3d.yaml's
-    # train.loss.appear/geo (see CamApp2D3D / CamGeo2D3D docstrings for what
-    # is and isn't ported). Each task returns (loss, metrics); the batch
-    # metrics are logged to wandb under train/. appear starts at
-    # epoch_app_start; geo runs from epoch 0 (NeMo schedule).
+    # train.loss.appear/geo (see CamApp2D3D / CamGeo2D3D / ObjGeo3D docstrings
+    # for what is and isn't ported). Each task returns (loss, metrics); the
+    # batch metrics are logged to wandb under train/. appear starts at
+    # epoch_app_start; geo and obj_geo run from epoch 0 (NeMo schedule).
     loss:
       appear:
         class_name: CamApp2D3D
@@ -180,29 +208,46 @@ method:
         dropout: 0.0
         use_mask_rgb: false      # no rgb_mask modality (no bg-composite) in this pipeline
         use_mask_object: true    # HouseCorr3DFrame does have fo_mask — restrict to it
-        weight: 0.1
+        weight: 0.
+      # 2D observation terms: rendered mask vs. fo_mask
       geo:
+
         class_name: CamGeo2D3D
+        # supervise against the object's amodal silhouette instead of the
+        # annotated (visible) fo_mask: the dataset's fo_mask_amodal modality,
+        # or the GT meshes rendered live when it carries none. The mask_dt /
+        # mask_inv_dt targets follow that same silhouette.
+        use_mask_amodal: true
         mask:
-          weight: 1.0             # 1 - soft IoU (rendered mask vs fo_mask, union detached)
+          weight: 0.0             # 1 - soft IoU (rendered mask vs fo_mask, union detached)
         mask_mse:
-          weight: 0.0
+          weight: 2.0
         mask_dt:
-          weight: 0.0              # needs mask_dt modality (not produced here) — inert
+          weight: 200.0            # pulls an under-covering silhouette outward
         mask_inv_dt:
-          weight: 0.0              # needs mask_inv_dt modality (not produced here) — inert
+          weight: 0.0              # pushes an over-covering silhouette inward
+        down_sample_rate: 8.0      # render mask at (H, W) / rate
+        qualit_max_samples: 4      # samples (grid rows) in the mask comparison image
+        qualit_res: 256            # longer side of each panel in that image
+      # object-space regularizers: no camera, no image
+      obj_geo:
+        class_name: ObjGeo3D
         sdf_reg:
           weight: 0.01             # DMTet SDF-gradient (eikonal) regularizer
         smooth:
           weight: 0.0              # no-op for DMTet meshes (matches NeMo)
         deform_reg:
-          weight: 0.0              # needs instance_deform (not computed in training) — inert
+          weight: 0.075
         deform_smooth_reg:
-          weight: 0.0              # needs instance_deform (not computed in training) — inert
+          weight: 0.0075
         deform_latent_reg:
           type: unit
-          weight: 0.0              # needs instance_deform (not computed in training) — inert
-        down_sample_rate: 8.0      # render mask at (H, W) / rate
+          weight: 0.0
+        pcl_cd:
+          weight: 0.1             # chamfer distance: predicted mesh verts vs GT mesh verts
+        qualit_max_samples: 4      # samples (grid rows) in the pred-vs-GT object image
+        qualit_res: 256            # panel resolution of that image
+        qualit_views: 4            # viewpoints (grid columns) the objects are drawn from
     optimizer:
       class_name: torch.optim.Adam
       kwargs:
