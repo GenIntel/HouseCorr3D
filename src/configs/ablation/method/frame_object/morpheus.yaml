@@ -193,7 +193,7 @@ method:
     dataloader:
       batch_size: 30
       num_workers: 8
-      pin_memory: true
+      pin_memory: false
     early_stopping: true
     early_stopping_score: pose/acc_pi18
     # first N batches of every epoch also log the loss tasks' qualitative
