@@ -1538,12 +1538,19 @@ class MorpheusMethod(Method):
 
         dl_cfg = train_cfg.get("dataloader", {})
         from o3b.data.datatypes.frame_object import collate_frame_objects
+        #from o3b.dataloading import configure_dataloader_sharing
         collate_fn = getattr(dataset, "collate_fn", collate_frame_objects)
+        #configure_dataloader_sharing()
         loader = DataLoader(
             dataset,
             batch_size=int(dl_cfg.get("batch_size", 8)),
             num_workers=int(dl_cfg.get("num_workers", 4)),
-            pin_memory=bool(dl_cfg.get("pin_memory", True)),
+            # default off: the pin-memory thread is an extra hop that holds
+            # another batch's worth of shared tensors alive, and it is the
+            # thread that dies first when fds run short (see
+            # configure_dataloader_sharing).  Gain is small here — the model
+            # step dominates — so opt in per config, not by default.
+            pin_memory=bool(dl_cfg.get("pin_memory", False)),
             collate_fn=collate_fn,
             shuffle=True,
         )
