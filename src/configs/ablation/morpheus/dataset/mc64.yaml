@@ -4,6 +4,9 @@
 #                 -a method/frame_object/morpheus.yaml,morpheus/dataset
 
 method:
+  objects3d:
+    tet_res: 64
+
   train:
     dataset_train:
       dataset_name: hc3d_frame_object_train_1k_mc64_cat_sharded
