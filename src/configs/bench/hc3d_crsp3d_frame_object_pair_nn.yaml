@@ -133,11 +133,13 @@ wandb:
 #  - eval/time_total_s               # whole eval pass, incl. dataloading
 #  - eval/time_method_s_per_sample   # method forward only (absent w/o method)
 #  - eval/gpu_mem_peak_gb            # torch allocator peak (absent on CPU)
+#  - eval/gpu_mem_peak_reserved_gb   # … reserved from the driver (incl. cache)
 #  # ── train: cost (morpheus) ───────────────────────────────────────────────
 #  - train/time_total_s              # whole train_method call
 #  - train/time_step_s_per_sample    # fwd+bwd+optim, excl. dataloader wait
 #  - train/time_step_s_per_sample_with_data_loading  # … incl. that wait
 #  - train/gpu_mem_peak_gb           # torch allocator peak
+#  - train/gpu_mem_peak_reserved_gb  # … reserved from the driver (incl. cache)
 #  # ── train: losses (morpheus; per-task, last batch) ───────────────────────
 #  - train/loss
 #  - train/epoch

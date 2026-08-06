@@ -1631,12 +1631,32 @@ class MorpheusMethod(Method):
         #     between the two is what the input pipeline costs: if it is large,
         #     raise dl.num_workers rather than optimising the model step.
         #   time_total_s                              the whole training call
-        #   gpu_mem_peak_gb   allocator peak from here on (the reset excludes
-        #                     model/dataset construction)
+        #   gpu_mem_peak_gb            peak *allocated* by the torch allocator
+        #   gpu_mem_peak_reserved_gb   peak *reserved* from the driver — larger
+        #     by the allocator's fragmentation/caching, and the number that
+        #     actually decides which GPU the run fits on.  Both are peaks since
+        #     the reset below (reset_peak_memory_stats sets peak := current, so
+        #     the already-loaded model and checkpoint stay counted); both miss
+        #     memory taken outside the torch allocator — the CUDA context and
+        #     nvdiffrast's own buffers (see Meshes' RasterizeCudaContext).
+        #   Everything is scoped to self.device: the no-arg calls act on the
+        #   *current* device, which is cuda:0 regardless of where we train.
         import time
-        _cuda = torch.cuda.is_available()
-        if _cuda:
-            torch.cuda.reset_peak_memory_stats()
+        _mem_dev = torch.device(self.device) if torch.cuda.is_available() else None
+        if _mem_dev is not None and _mem_dev.type != "cuda":
+            _mem_dev = None
+        _cuda = _mem_dev is not None
+
+        def _cuda_mem(fn):
+            """fn(device) → bytes, or None if that device has no context yet."""
+            if _mem_dev is None:
+                return None
+            try:
+                return fn(_mem_dev)
+            except RuntimeError:
+                return None  # device never initialised → nothing was allocated
+
+        _cuda_mem(torch.cuda.reset_peak_memory_stats)
         t_train_start = time.perf_counter()
         t_step_total = 0.0
         t_iter_total = 0.0
@@ -1779,7 +1799,7 @@ class MorpheusMethod(Method):
                     optimizer.step()
 
                 if _cuda:
-                    torch.cuda.synchronize()
+                    torch.cuda.synchronize(_mem_dev)
                 _t_step_end = time.perf_counter()
                 t_step_total += _t_step_end - _t_step_start
                 t_iter_total += _t_step_end - _t_iter_prev_end
@@ -1825,9 +1845,11 @@ class MorpheusMethod(Method):
             "train/time_step_s_per_sample": t_step_total / _n,
             "train/time_step_s_per_sample_with_data_loading": t_iter_total / _n,
         }
-        if _cuda:
-            cost_metrics["train/gpu_mem_peak_gb"] = (
-                torch.cuda.max_memory_allocated() / 2 ** 30
+        _peak_alloc = _cuda_mem(torch.cuda.max_memory_allocated)
+        if _peak_alloc is not None:
+            cost_metrics["train/gpu_mem_peak_gb"] = _peak_alloc / 2 ** 30
+            cost_metrics["train/gpu_mem_peak_reserved_gb"] = (
+                _cuda_mem(torch.cuda.max_memory_reserved) / 2 ** 30
             )
         logger.info("MorpheusMethod.train: "
                     + " ".join(f"{k.split('/')[-1]}={v:.4f}"
