@@ -1623,6 +1623,25 @@ class MorpheusMethod(Method):
         if start_epoch > 0:
             logger.info(f"MorpheusMethod.train: resuming at epoch {start_epoch}/{epochs}")
 
+        # ── cost metrics ─────────────────────────────────────────────────────
+        # Mirrors the eval-side keys in o3b.run:
+        #   time_step_s_per_sample                    fwd + bwd + optimizer only
+        #   time_step_s_per_sample_with_data_loading  … plus the dataloader wait
+        #     preceding each step, i.e. the full iteration wall time.  The gap
+        #     between the two is what the input pipeline costs: if it is large,
+        #     raise dl.num_workers rather than optimising the model step.
+        #   time_total_s                              the whole training call
+        #   gpu_mem_peak_gb   allocator peak from here on (the reset excludes
+        #                     model/dataset construction)
+        import time
+        _cuda = torch.cuda.is_available()
+        if _cuda:
+            torch.cuda.reset_peak_memory_stats()
+        t_train_start = time.perf_counter()
+        t_step_total = 0.0
+        t_iter_total = 0.0
+        n_train_samples = 0
+
         from tqdm import tqdm
         from o3b.cv.geometry.objects3d.dmtet_x_gaussians import DMTet_x_Gaussians
         for epoch in range(start_epoch, epochs):
@@ -1640,8 +1659,15 @@ class MorpheusMethod(Method):
                 )
                 self.meshes.set_verts_requires_grad(False)
 
+            # end of the "previous" iteration for the first batch: the wait for
+            # batch 0 (worker start-up, prefetch) belongs to the epoch, not to
+            # whatever ran before it
+            _t_iter_prev_end = time.perf_counter()
             bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}")
             for batch_idx, batch in enumerate(bar):
+                # the previous step ended on a CUDA sync, so the device is
+                # already quiescent here — no sync needed to start the clock
+                _t_step_start = time.perf_counter()
                 return_qualit = _wb is not None and batch_idx < qualit_log_batches
                 # move the fields the loss tasks read onto the compute device
                 batch.rgb = batch.rgb.to(self.device)
@@ -1752,6 +1778,14 @@ class MorpheusMethod(Method):
                     loss.backward()
                     optimizer.step()
 
+                if _cuda:
+                    torch.cuda.synchronize()
+                _t_step_end = time.perf_counter()
+                t_step_total += _t_step_end - _t_step_start
+                t_iter_total += _t_step_end - _t_iter_prev_end
+                _t_iter_prev_end = _t_step_end
+                n_train_samples += B
+
                 metrics["loss"] = float(loss.detach())
                 if _wb is not None:
                     wb_log = {f"train/{k}": v for k, v in metrics.items()}
@@ -1780,3 +1814,23 @@ class MorpheusMethod(Method):
                         os.path.join(ckpt_dir, "morpheus_cat.ckpt"),
                         epoch=epoch + 1,
                     )
+
+        # ── final cost metrics ────────────────────────────────────────────────
+        # Logged once, after the last epoch: W&B keeps the last value of every
+        # key in the run summary, and nothing logs train/* during eval, so
+        # these survive to `o3b bench fetch`.
+        _n = max(n_train_samples, 1)
+        cost_metrics = {
+            "train/time_total_s": time.perf_counter() - t_train_start,
+            "train/time_step_s_per_sample": t_step_total / _n,
+            "train/time_step_s_per_sample_with_data_loading": t_iter_total / _n,
+        }
+        if _cuda:
+            cost_metrics["train/gpu_mem_peak_gb"] = (
+                torch.cuda.max_memory_allocated() / 2 ** 30
+            )
+        logger.info("MorpheusMethod.train: "
+                    + " ".join(f"{k.split('/')[-1]}={v:.4f}"
+                               for k, v in cost_metrics.items()))
+        if _wb is not None:
+            _wb.log(cost_metrics)

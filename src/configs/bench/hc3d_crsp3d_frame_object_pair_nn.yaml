@@ -102,6 +102,59 @@ eval:
 wandb:
   project: hc3d_eval
 
+# ── metrics fetched by `o3b bench fetch` ──────────────────────────────────────
+# Commented out = fetch every numeric eval/* and train/* key in the W&B run
+# summary.  Uncomment the block (or any subset of it) to fetch *only* those
+# keys, in the order listed — a requested key that no run logged becomes an
+# empty column, so typos and never-logged metrics stay visible.
+#
+# train/* comes from the method's own training pass (morpheus); it is absent
+# for methods that do not train, and holds the *last logged batch* value for
+# the loss keys (the cost keys below are logged once, after the last epoch).
+#
+#metrics:
+#  # ── eval: CamCrsp3DNNTask, pose variant (predicted cam_tform4x4_obj) ──────
+#  - eval/cam_kpts_trgt_euc_dist_mean
+#  - eval/cam_kpts_trgt_pck01
+#  - eval/cam_kpts_modal_trgt_pck01
+#  - eval/cam_kpts_amodal_trgt_pck01
+#  # ── eval: featmap-2D correspondence variant ──────────────────────────────
+#  - eval/cam_kpts_trgt_euc_dist_mean_featmap2d
+#  - eval/cam_kpts_trgt_pck01_featmap2d
+#  - eval/cam_kpts_modal_trgt_pck01_featmap2d
+#  - eval/cam_kpts_amodal_trgt_pck01_featmap2d
+#  # ── eval: mesh (barycentric) correspondence variant ──────────────────────
+#  - eval/cam_kpts_trgt_euc_dist_mean_mesh
+#  - eval/cam_kpts_trgt_pck01_mesh
+#  - eval/cam_kpts_modal_trgt_pck01_mesh
+#  - eval/cam_kpts_amodal_trgt_pck01_mesh
+#  # ── eval: cost + bookkeeping ─────────────────────────────────────────────
+#  - eval/n_samples
+#  - eval/time_total_s               # whole eval pass, incl. dataloading
+#  - eval/time_method_s_per_sample   # method forward only (absent w/o method)
+#  - eval/gpu_mem_peak_gb            # torch allocator peak (absent on CPU)
+#  # ── train: cost (morpheus) ───────────────────────────────────────────────
+#  - train/time_total_s              # whole train_method call
+#  - train/time_step_s_per_sample    # fwd+bwd+optim, excl. dataloader wait
+#  - train/time_step_s_per_sample_with_data_loading  # … incl. that wait
+#  - train/gpu_mem_peak_gb           # torch allocator peak
+#  # ── train: losses (morpheus; per-task, last batch) ───────────────────────
+#  - train/loss
+#  - train/epoch
+#  - train/loss_geo                  # CamGeo2D3D total
+#  - train/loss_geo_mask
+#  - train/loss_geo_mask_mse
+#  - train/loss_geo_mask_dt
+#  - train/loss_geo_mask_inv_dt
+#  - train/loss_app                  # CamApp2D3D
+#  - train/loss_obj_geo              # ObjGeo3D total
+#  - train/loss_obj_sdf_reg
+#  - train/loss_obj_smooth
+#  - train/loss_obj_deform_reg
+#  - train/loss_obj_deform_smooth_reg
+#  - train/loss_obj_deform_latent_reg
+#  - train/loss_obj_pcl_cd
+
 
 category: "hair_dryer"
 img_size: 512
