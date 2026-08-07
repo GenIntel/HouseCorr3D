@@ -197,6 +197,13 @@ method:
       batch_size: 30
       num_workers: 8
       pin_memory: false
+      # keep the workers (and their open dataset shards) alive between epochs
+      # instead of re-forking them every epoch. The respawn is a fixed
+      # per-epoch cost, so it matters most where the epoch is short — small
+      # datasets and multi-GPU runs, whose per-rank epoch is world_size times
+      # shorter. Off by default: persistent workers hold their shared-memory
+      # tensors and fds for the whole run (see morpheus/persistent_workers).
+      persistent_workers: false
     early_stopping: true
     early_stopping_score: pose/acc_pi18
     # first N batches of every epoch also log the loss tasks' qualitative

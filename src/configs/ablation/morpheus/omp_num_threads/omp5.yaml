@@ -1,0 +1,12 @@
+# OMP_NUM_THREADS=5 — see morpheus/omp_num_threads/omp1.yaml for why this is
+# ablated at all.
+#
+# One thread per allocated core (cpu_count_per_gpu: 5 on slurm_lmbl40*), which
+# is what torch would pick per process if it could see the job's cgroup instead
+# of the node. Still 5x oversubscribed across 8 workers — the upper end of the
+# sweep, included to bracket the single-GPU baseline's unset behaviour rather
+# than because it is expected to win.
+
+platform:
+  env:
+    OMP_NUM_THREADS: 5

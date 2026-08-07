@@ -1,0 +1,11 @@
+# Re-fork the training DataLoader's workers at every epoch (torch's default,
+# and morpheus.yaml's).
+#
+# The explicit baseline for morpheus/persistent_workers/on.yaml: named here so
+# both arms appear as their own column in the fetched table instead of one arm
+# being compared against a run submitted under a different job name.
+
+method:
+  train:
+    dataloader:
+      persistent_workers: false

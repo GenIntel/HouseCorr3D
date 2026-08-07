@@ -1,0 +1,10 @@
+# OMP_NUM_THREADS=2 — see morpheus/omp_num_threads/omp1.yaml for why this is
+# ablated at all.
+#
+# Mild oversubscription: with num_workers: 8 against cpu_count_per_gpu: 5 the
+# workers already outnumber the cores per rank, so this trades a longer run
+# queue for wider batched CPU ops (the collate, the mask distance transforms).
+
+platform:
+  env:
+    OMP_NUM_THREADS: 2

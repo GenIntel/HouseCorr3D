@@ -1568,10 +1568,23 @@ class MorpheusMethod(Method):
         sampler = (DistributedSampler(dataset, num_replicas=world_size,
                                       rank=rank, shuffle=True)
                    if distributed else None)
+        num_workers = int(dl_cfg.get("num_workers", 4))
+        # Keeping the workers alive across epochs skips re-forking them and
+        # re-opening the sharded Arrow dataset at every epoch boundary. That
+        # start-up shows up as the epoch's first-batch stall, and it is a
+        # *fixed* per-epoch cost: harmless at 125 steps/epoch (~4% of the
+        # single-GPU epoch here), but it does not shrink under DDP, where each
+        # rank's epoch is world_size times shorter — at 4 GPUs the same stall
+        # is ~16% of the epoch and eats a sixth of the expected speed-up.
+        # The cost is that the workers hold their shared-memory tensors and
+        # fds for the whole run rather than releasing them each epoch, which
+        # is why this is opt-in (see o3b.dataloading on the fd limit).
+        # torch rejects persistent_workers without workers to persist.
+        persistent_workers = bool(dl_cfg.get("persistent_workers", False)) and num_workers > 0
         loader = DataLoader(
             dataset,
             batch_size=int(dl_cfg.get("batch_size", 8)),
-            num_workers=int(dl_cfg.get("num_workers", 4)),
+            num_workers=num_workers,
             # default off: the pin-memory thread is an extra hop that holds
             # another batch's worth of shared tensors alive, and it is the
             # thread that dies first when fds run short (see
@@ -1581,6 +1594,7 @@ class MorpheusMethod(Method):
             collate_fn=collate_fn,
             sampler=sampler,
             shuffle=sampler is None,
+            persistent_workers=persistent_workers,
         )
 
         optim_cfg = train_cfg.get("optimizer", {})

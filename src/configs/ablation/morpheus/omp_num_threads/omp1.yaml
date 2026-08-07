@@ -1,0 +1,49 @@
+# OMP_NUM_THREADS=1 — one intra-op thread per process.
+#
+#   o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#                  -a method/frame_object/morpheus.yaml,morpheus/dataset/mc16.yaml,\
+# morpheus/backbone/dinov2_vitl.yaml,morpheus/unfreeze/unfreeze.yaml,\
+# morpheus/batch_size_multi_gpu/n1g4bs8.yaml,morpheus/omp_num_threads/omp1.yaml
+#
+# WHY THIS ABLATION EXISTS
+#
+# This is not a known bottleneck — it is an unmeasured *confound* in the
+# multi-GPU scaling comparison, and the sign is not obvious in advance.
+# Nothing in o3b used to set OMP_NUM_THREADS, so the two arms of that
+# comparison did not agree on it (this is the state the ablation was written
+# against; the preamble now derives a value, see the closing note):
+#
+#   1 GPU  — no torchrun, so the variable stayed unset and torch sized its
+#            intra-op pool from the *node's* core count (64 on the l40s nodes),
+#            not from the job's --cpus-per-task. With num_workers: 8 that is 8
+#            processes each believing it owns 64 threads, on 5 allocated cores.
+#   4 GPUs — torchrun sets OMP_NUM_THREADS=1 when the environment lacks it (it
+#            prints a warning saying so), so all 4 ranks and their 32 workers
+#            ran single-threaded on 20 cores. Confirmed on dlc2gpu05:
+#            "OMP_NUM_THREADS=1 torch_threads=1" in every rank.
+#
+# So the multi-GPU run may well be the *better*-configured of the two, and part
+# of its missing speed-up would then be the single-GPU baseline being flattered
+# by threads it was never allocated. Pinning the value makes both arms
+# comparable; which value is fastest is the secondary question.
+#
+# The variable is read once, when torch first initialises its thread pool, so
+# it has to be in the environment before the process starts — hence the
+# platform env: block (exported by the job preamble) rather than a method key.
+# It applies to the main process and the DataLoader workers alike; they cannot
+# be given different values from here.
+#
+# This value *was* what a multi-GPU run got by default, and it is why this
+# ablation was written. That default is gone: the job preamble now derives
+# OMP_NUM_THREADS from the allocation itself (SLURM_CPUS_PER_TASK divided by
+# the ranks sharing it, floored at 1 — see cli._srun_env_lines), so on
+# slurm_lmbl40 with cpu_count_per_gpu: 8 a 4-GPU job starts at 8 rather than 1,
+# and the 1-GPU arm gets the same 8 instead of the node's 64. Both arms are
+# therefore already comparable without this ablation.
+#
+# What the ablation still measures is whether that derived value is the right
+# one; this arm is now the deliberate low end, not the status quo.
+
+platform:
+  env:
+    OMP_NUM_THREADS: 1
