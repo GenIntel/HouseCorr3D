@@ -88,7 +88,12 @@ class MorpheusMethod(Method):
     ):
         from o3b.model.model import OD3D_Model, build_model
         from o3b.cv.geometry.objects3d.meshes.meshes import Meshes
+        from o3b import ddp
 
+        # Under torchrun every rank of a node sees all of its GPUs, so the
+        # config's `device: cuda:0` has to become this rank's cuda:LOCAL_RANK.
+        # Outside a torchrun launch this returns the configured device as-is.
+        device = ddp.resolve_device(device)
         self.device = device
         self.categories = list(categories)
         self.cat_to_idx = {c: i for i, c in enumerate(self.categories)}
@@ -1516,8 +1521,28 @@ class MorpheusMethod(Method):
         """
         from torch.utils.data import DataLoader
 
+        # ── distributed data parallel (torchrun) ─────────────────────────────
+        # All no-ops with WORLD_SIZE unset. dataloader.batch_size is the
+        # *per-rank* batch size, so the effective batch grows with the number
+        # of GPUs (ablation/morpheus/batch_size/n<N>g<G>bs<B>.yaml).
+        from o3b import ddp
+        from torch.utils.data.distributed import DistributedSampler
+
+        rank, world_size = ddp.get_rank(), ddp.get_world_size()
+        is_main = ddp.is_main_process(rank)
+        distributed = ddp.is_initialized()
+
         if dataset is None:
+            # rank 0 goes first: a cold sharded cache is *built* by the first
+            # process that opens it, and several ranks writing the same Arrow
+            # shards would corrupt them. The others wait here and then find it
+            # warm. Each rank still holds its own dataset object — only the
+            # build is serialised.
+            if distributed and not is_main:
+                ddp.dist_sync_processes()
             dataset = self._get_dataset_train()
+            if distributed and is_main:
+                ddp.dist_sync_processes()
             if dataset is None:
                 logger.warning("MorpheusMethod.train: no train.dataset_train config.")
                 return
@@ -1539,6 +1564,10 @@ class MorpheusMethod(Method):
         dl_cfg = train_cfg.get("dataloader", {})
         from o3b.data.datatypes.frame_object import collate_frame_objects
         collate_fn = getattr(dataset, "collate_fn", collate_frame_objects)
+        # each rank draws a disjoint, per-epoch reshuffled slice of the dataset
+        sampler = (DistributedSampler(dataset, num_replicas=world_size,
+                                      rank=rank, shuffle=True)
+                   if distributed else None)
         loader = DataLoader(
             dataset,
             batch_size=int(dl_cfg.get("batch_size", 8)),
@@ -1550,7 +1579,8 @@ class MorpheusMethod(Method):
             # step dominates — so opt in per config, not by default.
             pin_memory=bool(dl_cfg.get("pin_memory", False)),
             collate_fn=collate_fn,
-            shuffle=True,
+            sampler=sampler,
+            shuffle=sampler is None,
         )
 
         optim_cfg = train_cfg.get("optimizer", {})
@@ -1564,6 +1594,14 @@ class MorpheusMethod(Method):
             self.instance_deform_head.train()
             params += [p for p in self.instance_deform_head.parameters()
                        if p.requires_grad]
+        # torch seeds its generator from OS entropy, so the ranks' freshly
+        # initialised heads differ; start them all from rank 0's weights.
+        # `params` is built from identically configured modules in the same
+        # order everywhere, which is what average_gradients relies on.
+        if distributed:
+            ddp.broadcast_module_states(
+                [self.model, self.meshes, self.instance_deform_head],
+            )
         optimizer = torch.optim.Adam(params, **opt_kwargs)
 
         # ── loss tasks: appearance (CamApp2D3D) + 2D geometry (CamGeo2D3D)
@@ -1683,7 +1721,12 @@ class MorpheusMethod(Method):
             # batch 0 (worker start-up, prefetch) belongs to the epoch, not to
             # whatever ran before it
             _t_iter_prev_end = time.perf_counter()
-            bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}")
+            # re-shuffles each rank's slice; without it every epoch would
+            # replay the same per-rank permutation
+            if sampler is not None:
+                sampler.set_epoch(epoch)
+            bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}",
+                       disable=not is_main)
             for batch_idx, batch in enumerate(bar):
                 # the previous step ended on a CUDA sync, so the device is
                 # already quiescent here — no sync needed to start the clock
@@ -1792,10 +1835,23 @@ class MorpheusMethod(Method):
                     metrics.update(app_metrics)
 
                 # before epoch_app_start (or with all weights 0) the loss is a
-                # constant zero with no graph — nothing to backpropagate
-                if loss.requires_grad:
+                # constant zero with no graph — nothing to backpropagate.
+                # Whether to step is decided jointly: it is normally the same
+                # on every rank (the schedule drives it, not the data), but a
+                # rank that decided otherwise on its own would leave the others
+                # waiting in the all-reduce until the job times out.
+                do_step = loss.requires_grad
+                if distributed:
+                    do_step = ddp.all_reduce_any(do_step)
+                if do_step:
                     optimizer.zero_grad()
-                    loss.backward()
+                    if loss.requires_grad:
+                        loss.backward()
+                    if distributed:
+                        # replaces DDP's gradient hooks: mean over ranks, in
+                        # place, so optimizer.step() applies the same update
+                        # everywhere and the replicas stay identical
+                        ddp.average_gradients(params)
                     optimizer.step()
 
                 if _cuda:
@@ -1815,15 +1871,20 @@ class MorpheusMethod(Method):
                     _wb.log(wb_log)
                 bar.set_postfix({k: round(v, 4) for k, v in metrics.items()})
 
-            logger.info(f"Epoch {epoch}/{epochs} " +
+            # every rank writes into the same slurm log — say which one
+            _rank_tag = f"[rank {rank}] " if distributed else ""
+            logger.info(f"{_rank_tag}Epoch {epoch}/{epochs} " +
                         " ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
 
             # epoch is 0-based, so after finishing it the method stands at
             # epoch + 1 (NeMo's scheduler.last_epoch after scheduler.step())
             self.ckpt_epoch = epoch + 1
 
-            # save every epoch so an interrupted run resumes where it stopped
-            if ckpt_dir:
+            # save every epoch so an interrupted run resumes where it stopped.
+            # The replicas are identical (same init, averaged gradients), so
+            # rank 0's state is the state — the others would only write the
+            # same bytes over the same path.
+            if ckpt_dir and is_main:
                 import os
                 self.save_checkpoint(os.path.join(ckpt_dir, "morpheus.ckpt"),
                                      epoch=epoch + 1)
@@ -1839,11 +1900,19 @@ class MorpheusMethod(Method):
         # Logged once, after the last epoch: W&B keeps the last value of every
         # key in the run summary, and nothing logs train/* during eval, so
         # these survive to `o3b bench fetch`.
-        _n = max(n_train_samples, 1)
+        # n_train_samples counts this rank's samples only, while the wall clock
+        # covers what all of them did in parallel: scale it to the global
+        # sample count so the per-sample cost stays comparable across GPU
+        # counts (that comparison is the point of the n*g* ablations).
+        _n = max(n_train_samples * world_size, 1)
         cost_metrics = {
             "train/time_total_s": time.perf_counter() - t_train_start,
             "train/time_step_s_per_sample": t_step_total / _n,
             "train/time_step_s_per_sample_with_data_loading": t_iter_total / _n,
+            "train/world_size": float(world_size),
+            "train/batch_size_global": float(
+                int(dl_cfg.get("batch_size", 8)) * world_size,
+            ),
         }
         _peak_alloc = _cuda_mem(torch.cuda.max_memory_allocated)
         if _peak_alloc is not None:
@@ -1851,7 +1920,7 @@ class MorpheusMethod(Method):
             cost_metrics["train/gpu_mem_peak_reserved_gb"] = (
                 _cuda_mem(torch.cuda.max_memory_reserved) / 2 ** 30
             )
-        logger.info("MorpheusMethod.train: "
+        logger.info(f"MorpheusMethod.train: {'[rank %d] ' % rank if distributed else ''}"
                     + " ".join(f"{k.split('/')[-1]}={v:.4f}"
                                for k, v in cost_metrics.items()))
         if _wb is not None:

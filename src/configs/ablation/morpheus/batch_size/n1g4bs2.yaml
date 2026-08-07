@@ -1,0 +1,27 @@
+# Training batch size 2 per GPU, on 1 node x 4 GPUs (DDP) — effective batch 8.
+#
+#   o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_frame_object_pair_nn \
+#                  -a method/frame_object/morpheus.yaml,morpheus/batch_size/n1g4bs2.yaml
+#
+# The platform block sizes the slurm job: `o3b bench rrun` merges an ablation's
+# platform: keys over the platform config, so the sbatch asks for 4 GPUs (and
+# 4 x cpu_count_per_gpu cores) and the job preamble launches the run under
+# torchrun --nproc_per_node=4 (see cli._srun_env_lines / o3b_launch).
+#
+# train.dataloader.batch_size is the *per-rank* batch size: each of the 4 ranks
+# draws its own disjoint slice of the training set through a DistributedSampler,
+# so this run sees 4 x 2 = 8 samples per optimizer step, against bs2.yaml's 2.
+# Gradients are averaged across ranks (o3b.ddp.average_gradients) and only
+# rank 0 owns wandb, the checkpoints, and the evaluation pass.
+#
+# Requires a partition whose nodes have >= 4 GPUs — slurm_lmbl40's l40s nodes
+# do; the 1-GPU platform configs are only a default, not a hardware limit.
+
+method:
+  train:
+    dataloader:
+      batch_size: 2
+
+platform:
+  node_count: 1
+  gpu_count_per_node: 4
