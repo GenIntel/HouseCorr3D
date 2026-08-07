@@ -9,12 +9,10 @@
 # rendezvous the preamble derived from the allocation ($MASTER_ADDR = first
 # node, $MASTER_PORT from the job id).  World size 8, effective batch 8 x 2.
 #
-# Inter-node NCCL goes over the cluster fabric.  If a node pair fails to
-# rendezvous (od3d hit this on dlc2gpu12/17), add to the platform block below:
-#   nccl_env:
-#     NCCL_P2P_DISABLE: 1
-#     NCCL_SHM_DISABLE: 1
-# which the preamble exports before the launch.
+# Inter-node NCCL goes over the cluster fabric.  The LMB nodes' NCCL shared
+# memory transport is broken, so configs/platform/slurm.yaml already exports
+# NCCL_SHM_DISABLE=1 for every job; add further NCCL_* settings to the platform
+# block below as nccl_env: if a node pair still fails to rendezvous.
 
 method:
   train:
