@@ -1,0 +1,14 @@
+# DINO backbone fine-tuned along with the heads (default: frozen).
+#
+#   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+#                 -a method/frame_object/morpheus.yaml,morpheus/unfreeze
+#
+# With freeze: false the ViT's parameters keep requires_grad=True, so the
+# method's optimizer picks them up (params += model params with requires_grad)
+# and save_checkpoint stores the fine-tuned weights in the `model` state dict.
+# Note this trains the whole backbone at the single train.optimizer lr — much
+# more memory than the frozen run (activations for every block are retained),
+# so a smaller train.dataloader.batch_size may be needed.
+
+backbone:
+  freeze: false

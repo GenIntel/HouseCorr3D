@@ -21,6 +21,8 @@ platform:
 #   downsample_rate / patch size: 14 for DINOv2, 16 for DINOv3
 #   weights  = "default" for DINOv2 (torch.hub pretrained); DINOv3 is gated and
 #              needs the signed-URL dict from platform.credentials.weights
+#   freeze   = true keeps the ViT at requires_grad=False (only the heads train);
+#              false fine-tunes it along with the heads (ablation/morpheus/unfreeze/)
 backbone:
   class_name: DINOv2          # the DINOv2 wrapper also drives DINOv3 hub models
   hub_repo: facebookresearch/dinov2
@@ -28,6 +30,7 @@ backbone:
   downsample_rate: 14
   weights: default
   out_dim: 384
+  freeze: true
 
 method:
   class_name: MorpheusMethod
@@ -49,7 +52,7 @@ method:
     models:
       - class_name: ${backbone.class_name}
         downsample_rate: ${backbone.downsample_rate}
-        freeze: true
+        freeze: ${backbone.freeze}
         hub_model: ${backbone.hub_model}
         hub_repo: ${backbone.hub_repo}
         layers_returned:
