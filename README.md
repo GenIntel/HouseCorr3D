@@ -79,6 +79,44 @@ viser port to `http://localhost:8080` (change with `--port`).
 o3b dataset viz -d hc3d_frame_object_train_1k_cat_sharded -p slurm_lmbl40 --remote
 ```
 
+### Sync a sharded cache between platforms
+
+Building the sharded cache (`o3b dataset init`) is expensive, so move the result
+rather than rebuilding it on the next cluster:
+
+```bash
+o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter
+o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter -c backpack
+o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter -c '*' -n
+```
+
+Both platforms resolve the same dataset config, so only the
+`path_datasets_preprocess` prefix differs and `sharded/<sharded_name>` pairs the
+two sides. `-c` selects the directory through `${category}`; `-c '*'` takes every
+per-category directory at once, and `-n` previews without copying.
+
+**This runs on your machine, and has to.** Neither cluster can ssh to the other —
+the LMB nodes only reach the outside through their HTTP proxy, `kislogin1` does
+not even resolve from Jülich, and JSC wants a TOTP token per connection that only
+your local `ControlMaster` can answer. So the shards are streamed *through* here
+in one pass, without staging anything on local disk:
+
+```
+ssh SRC 'cd <dir> && tar -cf - --files-from=-' | ssh TGT 'cd <stage> && tar -xf -'
+```
+
+That measures ~140 MB/s slurm → jupiter (~65 s for a 8.9 GB single-category
+directory). `--compress` exists but is rarely worth it: the shard payload is
+already compressed, and the compressed relay measured *slower* than the plain one.
+When one side is local (`ssh: False`) it uses `rsync` instead, which also resumes
+partial files.
+
+Files land in `<target>.insync` and are moved into place with a single `mv`, so an
+interrupted transfer never leaves a half-populated directory that HuggingFace
+would load as if it were complete. Re-runs compare relative path and size and send
+only what is missing, so they resume rather than restart; an identical target is
+skipped, and one that exists but differs is left alone unless `--override`.
+
 ## Benchmark
 
 ### Run locally
