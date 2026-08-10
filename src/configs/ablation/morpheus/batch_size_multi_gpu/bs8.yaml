@@ -7,3 +7,7 @@ method:
   train:
     dataloader:
       batch_size: 8
+
+platform:
+  node_count: 1
+  gpu_count_per_node: 1
