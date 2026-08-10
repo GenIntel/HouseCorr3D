@@ -52,6 +52,11 @@ o3b dataset viz -d hc3d_frame_object_pair  # viser 3-D pair browser
 o3b dataset viz -d hc3d_frame_object_train_1k_cat_sharded -p slurm_lmbl40 --remote
 o3b dataset viz -d hc3d_object --port 8090   # pin the viser port (local or --remote side)
 
+# Copy a built sharded cache between platforms (streamed through this machine —
+# neither cluster can ssh to the other; see third_party/o3b/src/o3b/dataset/sync.py)
+o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter
+o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter -c '*' -n
+
 # Axis-convention helper
 o3b dataset tform -d hc3d_object
 ```
