@@ -1,10 +1,10 @@
 defaults:
   - platform: default
-  - dataset: hc3d_frame_object_pair_cat_sharded
-  
+  - dataset: hc3d_frame_object_test_pair_cat_sharded
 
-# o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40 --remote
-# o3b dataset index -d hc3d_frame_object_pair -p slurm_lmbl40
+
+# o3b dataset index -d hc3d_frame_object_test -p slurm_lmbl40 --remote
+# o3b dataset index -d hc3d_frame_object_test -p slurm_lmbl40
 
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn
 # o3b bench run -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/genpose2.yaml

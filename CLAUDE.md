@@ -37,15 +37,16 @@ o3b dataset fetch -d dm_object
 
 # Build SQLite index from on-disk data
 o3b dataset index -d hc3d_object        # builds index.db (objects table)
-o3b dataset index -d hc3d_frame_object  # builds frames.db
+o3b dataset index -d hc3d_frame_object_test  # builds frames.db
 # Pair datasets need no separate index — pairs are derived at load time from the
-# base index above: hc3d_object_pair → index.db, hc3d_frame_object_pair → frames.db
+# base index above: hc3d_object_pair → index.db, hc3d_frame_object_test_pair → frames.db
 
 # Visualise
-o3b dataset viz -d hc3d_object             # viser 3-D browser
-o3b dataset viz -d hc3d_object --render    # pyrender strip (matplotlib)
-o3b dataset viz -d hc3d_frame_object       # 2-D overlay browser (matplotlib)
-o3b dataset viz -d hc3d_frame_object_pair  # viser 3-D pair browser
+o3b dataset viz -d hc3d_object                  # viser 3-D browser
+o3b dataset viz -d hc3d_object --render         # pyrender strip (matplotlib)
+o3b dataset viz -d hc3d_frame_object_test       # 2-D overlay browser (matplotlib)
+o3b dataset viz -d hc3d_frame_object_test_real  # … real (ROPE) subset only, 5 categories
+o3b dataset viz -d hc3d_frame_object_test_pair  # viser 3-D pair browser
 
 # Visualise data that only exists on the cluster: starts an interactive srun on
 # the platform's compute node and tunnels the remote viser port to localhost
@@ -132,13 +133,25 @@ third_party/o3b/src/o3b/
 
 ### Dataset config resolution
 
-`o3b dataset viz -d hc3d_frame_object` resolves `hc3d_frame_object` → `configs/dataset/hc3d_frame_object.yaml`.  
+`o3b dataset viz -d hc3d_frame_object_test` resolves `hc3d_frame_object_test` → `configs/dataset/hc3d_frame_object_test.yaml`.  
 That YAML extends `hc3d.yaml` (Hydra `defaults`) for shared path configuration. The `class_name` field maps to a `@register_dataset`-decorated class.  
 `--platform <name>` injects `path_datasets_raw` / `path_datasets_preprocess` from `configs/platform/<name>.yaml`.
 
 ### HouseCorr3DFrame index
 
-Stored in `<path_preprocess>/frames.db` (SQLite). Each row is one object instance visible in one scene frame. Raw data lives in `ROPE/` (real, test split) and `SOPE/` (synthetic, train+test). The index is built by `o3b dataset index -d hc3d_frame_object`.
+Stored in `<path_preprocess>/frames.db` (SQLite). Each row is one object instance visible in one scene frame. Raw data lives in `ROPE/` (real, test split) and `SOPE/` (synthetic, train+test). The index is built by `o3b dataset index -d hc3d_frame_object_test`.
+
+The frame configs form one inheritance chain, all sharing that single index:
+
+| Config | split | `filter_is_real` | item type |
+|--------|-------|------------------|-----------|
+| `hc3d_frame_object_test` | test | `false` (synthetic) | `frame_object` |
+| `hc3d_frame_object_test_real` | test | `true` (ROPE; 5 categories) | `frame_object` |
+| `hc3d_frame_object_train` | train | `false` | `frame_object` |
+| `hc3d_frame_object_test_pair` | test | `false` | `frame_object_pair` |
+| `hc3d_frame_object_test_real_pair` | test | `true` (5 categories) | `frame_object_pair` |
+
+The real (ROPE) subset is annotated for `bread`, `facial_cream`, `hair_dryer`, `handbag`, `tooth_brush` only. `*_cat_sharded` variants add the single-category Arrow cache on top (`sharded_name` differs between the synthetic and real pair caches so they never collide).
 
 ### Coordinate conventions
 
