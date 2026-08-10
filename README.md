@@ -21,6 +21,27 @@ Install all packages in editable mode:
 bash third_party/o3b/setup/setup_slurm.sh
 ```
 
+### On a cluster
+
+`o3b platform setup` clones the repo, builds the environment and installs the
+dependencies on the platform named by a config in `configs/platform/`:
+
+```bash
+o3b platform setup -p slurm_jupiter_morpheus
+```
+
+It pulls from GitHub, not from your working tree, so local commits have to be
+pushed first. Two shortcuts skip the (slow) dependency install:
+
+```bash
+o3b platform setup -p slurm_jupiter --pull-only    # only refresh the checkout
+o3b platform setup -p slurm_jupiter --creds-only   # only re-install credentials
+```
+
+`--creds-only` re-ships `configs/platform/credentials/custom/*.yaml` without
+touching the checkout, and turns `credentials.wandb.api_key` into a `~/.netrc`
+entry on the remote — that, not the YAML, is what the `wandb` CLI reads.
+
 ## Datasets
 
 ### Fetch (or place manually in your dataset path)
@@ -71,3 +92,42 @@ o3b bench run -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 ```bash
 o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 ```
+
+`rrun` uploads the benchmark and ablation YAMLs from your working tree, but the
+Python it runs comes from the checkout on the cluster. Where the compute nodes
+have no route to GitHub (JUPITER), that checkout only ever advances during
+`o3b platform setup` — so a job can silently run whatever was last pulled.
+`--pull` refreshes it first and submits nothing if the pull fails:
+
+```bash
+o3b bench rrun -p slurm_jupiter_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+  -a method/frame_object/morpheus.yaml,morpheus/backbone/dinov2_vitl.yaml --pull
+```
+
+The same flag works on the interactive shell:
+
+```bash
+o3b platform runi -p slurm_jupiter_morpheus --pull
+```
+
+### Sync offline W&B runs
+
+Platforms whose compute nodes cannot reach the W&B servers set
+`wandb_mode: offline`, so runs pile up in `<repo>/wandb/` and never appear in the
+UI. `wbsync` uploads them from the login node, which does have connectivity:
+
+```bash
+o3b bench wbsync -p slurm_jupiter -n          # list what is pending, upload nothing
+o3b bench wbsync -p slurm_jupiter             # upload, then reclaim disk
+o3b bench wbsync -p slurm_jupiter --no-clean  # upload, keep everything on disk
+```
+
+After uploading it cleans up by default: the local directories of runs that are
+*already synced* are deleted, so the offline runs do not grow without bound. An
+unsynced run is never touched, nothing on the server is affected, and `-n` never
+deletes anything. Only runs older than `--clean-old-hours` go, counted from the
+run's start time — wandb defaults that to 24, so the last day always survives.
+Pass `--clean-old-hours 0` to remove every synced run, or `--no-clean` for none.
+
+This needs credentials on the login node: either set `credentials.wandb.api_key`
+and run `o3b platform setup --creds-only`, or `wandb login` there once.
