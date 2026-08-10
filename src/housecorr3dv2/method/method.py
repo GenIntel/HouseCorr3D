@@ -53,6 +53,13 @@ def build_method(cfg: MethodConfig) -> "Method":
             f"Unknown method '{cfg.class_name}'. "
             f"Registered: {sorted(_REGISTRY_METHODS)}"
         )
+    # Under torchrun every rank of a node sees all of its GPUs, so the configs'
+    # `device: cuda:0` has to become this rank's cuda:LOCAL_RANK — otherwise the
+    # whole node's train/eval ranks pile onto GPU 0. Outside a torchrun launch
+    # this returns the configured device unchanged.
+    if "device" in cfg.extra:
+        from o3b import ddp
+        cfg.extra["device"] = ddp.resolve_device(cfg.extra["device"])
     return _REGISTRY_METHODS[cfg.class_name].create_from_config(cfg)
 
 
