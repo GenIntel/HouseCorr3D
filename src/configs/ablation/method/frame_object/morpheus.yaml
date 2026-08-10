@@ -185,7 +185,8 @@ method:
     # runs before eval whenever the loaded checkpoint's epoch is below
     # train.epochs (no checkpoint = epoch 0; ckpts without an epoch = complete).
     dataset_train:
-      dataset_name: hc3d_frame_object_train_1k_cat_sharded #hc3d_frame_object_train
+      dataset_name: hc3d_frame_object_train_cat_sharded
+      #dataset_name: hc3d_frame_object_train_1k_cat_sharded #hc3d_frame_object_train
       categories:
         - ${category}
 

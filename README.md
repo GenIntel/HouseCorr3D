@@ -122,12 +122,24 @@ o3b bench wbsync -p slurm_jupiter             # upload, then reclaim disk
 o3b bench wbsync -p slurm_jupiter --no-clean  # upload, keep everything on disk
 ```
 
-After uploading it cleans up by default: the local directories of runs that are
-*already synced* are deleted, so the offline runs do not grow without bound. An
-unsynced run is never touched, nothing on the server is affected, and `-n` never
-deletes anything. Only runs older than `--clean-old-hours` go, counted from the
-run's start time — wandb defaults that to 24, so the last day always survives.
-Pass `--clean-old-hours 0` to remove every synced run, or `--no-clean` for none.
+After uploading it cleans up by default, so the offline runs do not grow without
+bound. A run is deleted only once it is over: uploaded, and produced by a SLURM
+job that is no longer queued. Each offline run records its job id, so this is
+checked against `squeue` rather than guessed from age — **a run whose job is
+still queued is never deleted**. Neither is one that has not been uploaded, nor
+one whose state cannot be established (no job id, or `squeue` unavailable), and
+nothing on the server is ever affected. `-n` deletes nothing at all and prints
+the classification:
+
+```
+  2 running, 3 pending, 46 done
+    KEEP     offline-run-20260810_092431-4gr123d5   slurm job 1299711 still queued
+    KEEP     offline-run-20260810_092702-zy5932ns   not uploaded yet
+    would rm offline-run-20260807_171912-gq51znil   slurm job 1279152 finished
+```
+
+`--no-clean` keeps everything. `--clean-old-hours N` adds a second guard, sparing
+anything that started less than N hours ago.
 
 This needs credentials on the login node: either set `credentials.wandb.api_key`
 and run `o3b platform setup --creds-only`, or `wandb login` there once.
