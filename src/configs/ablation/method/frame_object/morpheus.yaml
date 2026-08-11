@@ -140,7 +140,7 @@ method:
     # The default (= init_radius) starts at the circumscribing sphere, which is
     # much larger than a typical (elongated) object and leaves the silhouette
     # losses fitting from far outside. 0.5 starts near the GT's mean extent.
-    init_sphere_radius: 0.5
+    init_sphere_radius: 0.9
 
   # initial-pose estimation
   pose_estimator:
