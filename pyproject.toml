@@ -13,5 +13,17 @@ dependencies = [
 ]
 
 
+# o3b discovers methods through this entry-point group, so nothing in o3b needs
+# to import housecorr3dv2 (see o3b.method.method).  Values are lazy: the module
+# is imported only when a run asks for that class_name.  Adding an entry here
+# requires a re-install (pip install -e .) before o3b can see it.
+[project.entry-points."o3b.methods"]
+DefaultMethod = "housecorr3dv2.method.default.method:DefaultMethod"
+FunctionalMapsMethod = "housecorr3dv2.method.functional_maps.method:FunctionalMapsMethod"
+GeCoMethod = "housecorr3dv2.method.geco.method:GeCoMethod"
+MagicPonyMethod = "housecorr3dv2.method.magicpony.method:MagicPonyMethod"
+MorpheusMethod = "housecorr3dv2.method.morpheus.method:MorpheusMethod"
+MRF3DTopoMethod = "housecorr3dv2.method.mrf3dtopo.method:MRF3DTopoMethod"
+
 [tool.setuptools.packages.find]
 where = ["src"]

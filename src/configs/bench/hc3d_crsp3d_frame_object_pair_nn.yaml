@@ -162,10 +162,16 @@ category: "hair_dryer"
 img_size: 512
 
 dataset:
+  # the eval dataset config (hc3d_frame_object_test_pair_cat_sharded) has its own
+  # `category`, and derives both `categories` and `sharded_name: ..._c${category}`
+  # from it — so forwarding the top-level key here is what makes an ablation's
+  # category select the right sharded cache and not just the right filter.
+  category: ${category}
+  img_size: ${img_size}
   categories:
     - ${category}
-  
-  
+
+
   transform:
     class_name: CropCamBBox2D
     H: ${img_size}  # 512 # 256->512 1% improvement for tooth brush

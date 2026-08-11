@@ -1,28 +1,29 @@
+"""HouseCorr3D methods on top of o3b's method registry.
+
+The registry plumbing (``Method``, ``MethodConfig``, ``register_method``,
+``build_method``) lives in :mod:`o3b.method.method` — ``o3b`` ships no concrete
+methods and imports nothing from here.  This module re-exports it so the
+existing ``from housecorr3dv2.method.method import ...`` imports keep working,
+and declares where each HouseCorr3D method class lives.
+
+``o3b`` finds those classes through the ``o3b.methods`` entry points in this
+package's ``pyproject.toml``.  The ``register_method_module`` calls below cover
+the case where the entry-point metadata is stale (an editable install that has
+not been re-installed since a method was added) but this module is imported
+anyway.
+"""
+
 from __future__ import annotations
 
-import importlib
-import inspect
-from dataclasses import dataclass, field
+from o3b.method.method import (  # noqa: F401  (re-exported)
+    Method,
+    MethodConfig,
+    build_method,
+    register_method,
+    register_method_module,
+)
 
-
-@dataclass
-class MethodConfig:
-    class_name: str
-    extra: dict = field(default_factory=dict)
-
-    @classmethod
-    def from_dict(cls, d: dict) -> "MethodConfig":
-        d = dict(d)
-        class_name = d.pop("class_name")
-        extra = d.pop("extra", {})
-        extra.update(d)
-        return cls(class_name=class_name, extra=extra)
-
-
-# ── Method registry ────────────────────────────────────────────────────────────
-
-_REGISTRY_METHODS: dict[str, type["Method"]] = {}
-
+# Keep in sync with [project.entry-points."o3b.methods"] in pyproject.toml.
 _CLASS_TO_MODULE: dict[str, str] = {
     "DefaultMethod":        "housecorr3dv2.method.default.method",
     "FunctionalMapsMethod": "housecorr3dv2.method.functional_maps.method",
@@ -32,57 +33,5 @@ _CLASS_TO_MODULE: dict[str, str] = {
     "MRF3DTopoMethod":      "housecorr3dv2.method.mrf3dtopo.method",
 }
 
-
-def _ensure_method_imported(name: str) -> None:
-    if name not in _REGISTRY_METHODS and name in _CLASS_TO_MODULE:
-        importlib.import_module(_CLASS_TO_MODULE[name])
-
-
-def register_method(name: str):
-    """Class decorator: @register_method("DefaultMethod")"""
-    def decorator(cls):
-        _REGISTRY_METHODS[name] = cls
-        return cls
-    return decorator
-
-
-def build_method(cfg: MethodConfig) -> "Method":
-    _ensure_method_imported(cfg.class_name)
-    if cfg.class_name not in _REGISTRY_METHODS:
-        raise KeyError(
-            f"Unknown method '{cfg.class_name}'. "
-            f"Registered: {sorted(_REGISTRY_METHODS)}"
-        )
-    # Under torchrun every rank of a node sees all of its GPUs, so the configs'
-    # `device: cuda:0` has to become this rank's cuda:LOCAL_RANK — otherwise the
-    # whole node's train/eval ranks pile onto GPU 0. Outside a torchrun launch
-    # this returns the configured device unchanged.
-    if "device" in cfg.extra:
-        from o3b import ddp
-        cfg.extra["device"] = ddp.resolve_device(cfg.extra["device"])
-    return _REGISTRY_METHODS[cfg.class_name].create_from_config(cfg)
-
-
-# ── Base class ─────────────────────────────────────────────────────────────────
-
-class Method:
-    def forward(self, batch, return_qualit: bool = False):
-        raise NotImplementedError
-
-    def __call__(self, batch, return_qualit: bool = False):
-        return self.forward(batch, return_qualit=return_qualit)
-
-    @classmethod
-    def create_from_config(cls, cfg: MethodConfig) -> "Method":
-        name = cfg.class_name
-        _ensure_method_imported(name)
-        if name not in _REGISTRY_METHODS:
-            raise KeyError(
-                f"Unknown method '{name}'. Registered: {sorted(_REGISTRY_METHODS)}"
-            )
-        method_cls = _REGISTRY_METHODS[name]
-        spec = inspect.getfullargspec(method_cls.__init__)
-        if spec.varkw is not None:
-            return method_cls(**cfg.extra)
-        keys = spec.args[1:]
-        return method_cls(**{k: cfg.extra[k] for k in keys if k in cfg.extra})
+for _name, _module in _CLASS_TO_MODULE.items():
+    register_method_module(_name, _module)

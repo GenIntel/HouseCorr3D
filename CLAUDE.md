@@ -85,18 +85,27 @@ pytest tests/test_densematcher_features.py  # single test file
 | `o3b`   | `third_party/o3b/src/o3b/` | `o3b` CLI |
 | `housecorr3dv2` | `src/housecorr3dv2/` | `hc3d` CLI |
 
-`housecorr3dv2` adds HouseCorr3D-specific benchmarks (`bench/`) on top of `o3b`. Almost all active development happens inside `third_party/o3b/`.
+`housecorr3dv2` adds the HouseCorr3D methods (`method/`) and benchmark/ablation configs (`src/configs/`) on top of `o3b`. Almost all active development happens inside `third_party/o3b/`.
+
+The dependency runs one way: **`o3b` imports nothing from `housecorr3dv2`.** `o3b.run` finds a method by `class_name` through the `o3b.methods` entry-point group declared in the superproject's `pyproject.toml` (see `o3b/method/method.py`); the registry plumbing lives in `o3b`, the concrete methods in `housecorr3dv2`. Consequences:
+
+- **Adding a method** means adding a `@register_method("XMethod")` class *and* an `o3b.methods` entry point, then re-installing (`pip install -e .`) — entry-point metadata is baked at install time. `setup_slurm.sh` re-installs on every `o3b platform setup`, so clusters pick it up there.
+- Without the re-install, `build_method` raises "Unknown method" (it lists what it can see). A config can name the module directly as an escape hatch: `method: {class_name: XMethod, method_module: pkg.mod}`.
+- `housecorr3dv2.method.method` is a re-export shim of `o3b.method.method`, so the old `from housecorr3dv2.method.method import Method, register_method` imports still work.
 
 ### o3b structure
 
 ```
 third_party/o3b/src/o3b/
-  dataset/                  # dataset loading & CLI
+  method/
+    method.py               # Method base, @register_method, build_method + entry-point discovery
+  dataset/
     dataset.py              # ConfigurableDataset base, @register_dataset, DatasetConfig
     cli.py                  # `o3b dataset` sub-commands
+    utils.py                # want(), download_progress(), load_kpts3d_by_id() — shared by loaders
     housecorr3d/
-      dataset.py            # HouseCorr3D  (Object / ObjectPair items, mesh-based)
-      frame_dataset.py      # HouseCorr3DFrame (FrameObject items, RGB+depth+pose)
+      dataset.py            # HouseCorr3D  (Object / ObjectPair / FrameObject items)
+      frame_dataset.py      # frames.db indexing, modality loaders, viser browsers
       _frame_utils.py       # cam_intr / cam_tform helpers for Omni6DPose JSON
   data/
     datatypes/
@@ -104,6 +113,9 @@ third_party/o3b/src/o3b/
       frame_object.py       # FrameObject dataclass + viz(show=) 2-D overlay
       mesh.py               # Mesh dataclass (verts, faces, texture, vert_colors, …)
     viz.py                  # visualize_dataset(), render_mesh_from_viewpoints(), viser helpers
+    viz_viser.py            # dataset-agnostic viser scene builders (frustum, rgb panel,
+                            #   depth pc, axes, keypoints, sidebar panels) — what
+                            #   FrameObject.viz(server=) and the browsers call
   cv/                       # geometry, rendering, feature utilities
   configs/dataset/          # YAML configs (resolved by DatasetConfig.from_yaml)
   configs/platform/         # path_datasets_raw / path_datasets_preprocess overrides
@@ -125,7 +137,8 @@ third_party/o3b/src/o3b/
 **`Object.viz(server=None)`** — calls `render_modalities()` then shows a strip via matplotlib.  
 **`Object.viz(server=viser_server)`** — adds mesh / point cloud / keypoint spheres to the viser scene; returns a list of handles.
 
-**`FrameObject.viz(show=True)`** — 2-D matplotlib overlay (rgb, fo_mask, depth, cam_bbox2d, cam_bbox3d, obj_kpts3d projected).
+**`FrameObject.viz(show=True)`** — 2-D matplotlib overlay (rgb, fo_mask, depth, cam_bbox2d, cam_bbox3d, obj_kpts3d projected).  
+**`FrameObject.viz(server=viser_server)`** — delegates to `data/viz_viser.py:_add_frame_object_to_scene` (mesh, frustum, rgb panel, depth pc, axes, keypoint spheres).
 
 **`visualize_dataset(dataset, render=False)`** in `data/viz.py`:
 - `render=False` — opens a viser server, calls `item.viz(server=server)` for each item.
