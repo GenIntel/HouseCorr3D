@@ -1560,6 +1560,16 @@ class MorpheusMethod(Method):
         epoch_cat_verts_stop = int(
             train_cfg.get("epoch_cat_verts_requires_grad_stop", 9999999)
         )
+        # gradient accumulation (od3d.methods.nemo.method's
+        # train.batch_accumulate_to_next_step): backpropagate every batch but
+        # only step the optimizer every N of them, so the optimizer sees an
+        # N times larger batch at one batch's worth of activation memory.
+        # Each batch's loss is divided by N so the accumulated gradient is the
+        # mean over the N batches, i.e. the same update a single batch of
+        # N * dataloader.batch_size would produce.
+        batch_accumulate = max(1, int(
+            train_cfg.get("batch_accumulate_to_next_step", 1),
+        ))
 
         dl_cfg = train_cfg.get("dataloader", {})
         from o3b.data.datatypes.frame_object import collate_frame_objects
@@ -1617,6 +1627,29 @@ class MorpheusMethod(Method):
                 [self.model, self.meshes, self.instance_deform_head],
             )
         optimizer = torch.optim.Adam(params, **opt_kwargs)
+
+        def _optim_step():
+            """Apply the accumulated gradients and open the next window.
+
+            A no-op while nothing has been backpropagated (the whole window
+            fell before epoch_app_start, say): stepping there would only let
+            Adam's momentum keep moving on stale gradients.
+            """
+            nonlocal accum_pending
+            if accum_pending == 0:
+                return
+            if distributed:
+                # replaces DDP's gradient hooks: mean over ranks, in place,
+                # so optimizer.step() applies the same update everywhere and
+                # the replicas stay identical
+                ddp.average_gradients(params)
+            optimizer.step()
+            optimizer.zero_grad()
+            accum_pending = 0
+
+        # referenced by _optim_step before the epoch loop assigns them
+        accum_pending = 0
+        accum_batches = 0
 
         # ── loss tasks: appearance (CamApp2D3D) + 2D geometry (CamGeo2D3D)
         #    + object-space regularizers (ObjGeo3D) ────────────────────────────
@@ -1739,6 +1772,15 @@ class MorpheusMethod(Method):
             # replay the same per-rank permutation
             if sampler is not None:
                 sampler.set_epoch(epoch)
+
+            # gradient-accumulation state, reset every epoch: batches whose
+            # gradients sit in .grad waiting for the next optimizer step, and
+            # the running batch count that decides where those steps fall.
+            # The window never spans an epoch boundary — a partial one is
+            # flushed below, so the schedule changes (verts freeze,
+            # appearance loss start) never mix into one update.
+            accum_pending = 0
+            accum_batches = 0
             bar = tqdm(loader, unit="batch", desc=f"train epoch {epoch + 1}/{epochs}",
                        disable=not is_main)
             for batch_idx, batch in enumerate(bar):
@@ -1850,23 +1892,27 @@ class MorpheusMethod(Method):
 
                 # before epoch_app_start (or with all weights 0) the loss is a
                 # constant zero with no graph — nothing to backpropagate.
-                # Whether to step is decided jointly: it is normally the same
-                # on every rank (the schedule drives it, not the data), but a
-                # rank that decided otherwise on its own would leave the others
-                # waiting in the all-reduce until the job times out.
-                do_step = loss.requires_grad
+                # Whether to backpropagate is decided jointly: it is normally
+                # the same on every rank (the schedule drives it, not the
+                # data), but a rank that decided otherwise on its own would
+                # leave the others waiting in the all-reduce until the job
+                # times out.
+                do_backward = loss.requires_grad
                 if distributed:
-                    do_step = ddp.all_reduce_any(do_step)
-                if do_step:
-                    optimizer.zero_grad()
+                    do_backward = ddp.all_reduce_any(do_backward)
+                if do_backward:
                     if loss.requires_grad:
-                        loss.backward()
-                    if distributed:
-                        # replaces DDP's gradient hooks: mean over ranks, in
-                        # place, so optimizer.step() applies the same update
-                        # everywhere and the replicas stay identical
-                        ddp.average_gradients(params)
-                    optimizer.step()
+                        # 1/N so the accumulated gradient is the mean over the
+                        # window rather than its sum
+                        (loss / batch_accumulate).backward()
+                    accum_pending += 1
+                accum_batches += 1
+
+                # every rank runs the same batch count (DistributedSampler
+                # pads its slices), so the step — and the all-reduce inside
+                # it — lands on the same batch everywhere.
+                if accum_batches % batch_accumulate == 0:
+                    _optim_step()
 
                 if _cuda:
                     torch.cuda.synchronize(_mem_dev)
@@ -1884,6 +1930,14 @@ class MorpheusMethod(Method):
                         wb_log[f"train/qualit/{k}"] = _wb.Image(v)
                     _wb.log(wb_log)
                 bar.set_postfix({k: round(v, 4) for k, v in metrics.items()})
+
+            # the epoch's last window is usually partial (len(loader) is not a
+            # multiple of batch_accumulate); flush it so those batches reach
+            # the weights instead of leaking into the next epoch's first step,
+            # where the schedule may already differ. Its gradient is scaled by
+            # the full 1/batch_accumulate, so a short window simply produces a
+            # proportionally smaller update.
+            _optim_step()
 
             # every rank writes into the same slurm log — say which one
             _rank_tag = f"[rank {rank}] " if distributed else ""
@@ -1926,6 +1980,12 @@ class MorpheusMethod(Method):
             "train/world_size": float(world_size),
             "train/batch_size_global": float(
                 int(dl_cfg.get("batch_size", 8)) * world_size,
+            ),
+            # what one optimizer step actually averages over: the global batch
+            # times the accumulation window
+            "train/batch_accumulate_to_next_step": float(batch_accumulate),
+            "train/batch_size_optim_step": float(
+                int(dl_cfg.get("batch_size", 8)) * world_size * batch_accumulate,
             ),
         }
         _peak_alloc = _cuda_mem(torch.cuda.max_memory_allocated)

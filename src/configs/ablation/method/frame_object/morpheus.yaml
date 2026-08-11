@@ -193,7 +193,11 @@ method:
     T: 0.07
     alpha: 0.96
     bank_feats_update: loss_gradient
-    batch_accumulate_to_next_step: 1 # might not work anyways.
+    # backpropagate every batch but step the optimizer only every N of them:
+    # the update averages N * dataloader.batch_size (* world_size) samples at
+    # one batch's activation memory. Each batch's loss is scaled by 1/N, and
+    # the epoch's trailing partial window is flushed at the epoch boundary.
+    batch_accumulate_to_next_step: 2
     dataloader:
       batch_size: 30
       num_workers: 8
@@ -211,7 +215,7 @@ method:
     # first N batches of every epoch also log the loss tasks' qualitative
     # images to wandb under train/qualit/ (CamGeo2D3D: rendered vs GT mask)
     qualit_log_batches: 1
-    epochs: 40
+    epochs: 30
     # NeMo two-stage schedule (od3d.methods.nemo.method), all compared against
     # the 0-based epoch: up to epoch 20 only the shared category geometry
     # (DMTet SDF) is fitted from the silhouette losses; from epoch 20 that
