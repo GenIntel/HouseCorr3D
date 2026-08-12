@@ -282,18 +282,29 @@ method:
         qualit_max_samples: 4      # samples (grid rows) in the pred-vs-GT object image
         qualit_res: 256            # panel resolution of that image
         qualit_views: 4            # viewpoints (grid columns) the objects are drawn from
+    # class_name + kwargs are resolved by o3b.io.get_obj_from_config, which
+    # drops kwargs the class does not take. `warmup` and `lr_min` sit outside
+    # kwargs because they are the method's, not the optimizer's:
+    #   warmup — optimizer steps over which the lr ramps linearly from
+    #            lr/warmup to lr (skipped when resuming from a checkpoint)
+    #   lr_min — floor the scheduler's decay stops at
     optimizer:
       class_name: torch.optim.Adam
+      warmup: 100
+      lr_min: 1e-4
       kwargs:
-        lr: 0.0001
-        weight_decay: 0.0001
+        lr: 1e-3
+        weight_decay: 0.0
+        betas:
+          - 0.9
+          - 0.999
+        eps: 1e-8
+    # stepped once per epoch, so 0.98^epoch: over the 30 epochs above the lr
+    # falls from 1e-3 to ~5.5e-4, well above lr_min.
     scheduler:
-      class_name: torch.optim.lr_scheduler.MultiStepLR
+      class_name: torch.optim.lr_scheduler.ExponentialLR
       kwargs:
-        gamma: 0.2
-        milestones:
-          - 400
-          - 600
+        gamma: 0.98
     transform:
       class_name: SequentialTransform
       transforms:

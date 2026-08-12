@@ -1607,8 +1607,26 @@ class MorpheusMethod(Method):
             persistent_workers=persistent_workers,
         )
 
-        optim_cfg = train_cfg.get("optimizer", {})
-        opt_kwargs = dict(optim_cfg.get("kwargs", {"lr": 1e-4, "weight_decay": 1e-4}))
+        # ── optimizer + lr schedule ──────────────────────────────────────────
+        # train.optimizer / train.scheduler follow od3d's contract
+        # (od3d/config/methods/optimizer/*.yaml): a dotted `class_name` plus
+        # `kwargs`, instantiated through o3b.io.get_obj_from_config, which
+        # drops the kwargs the class does not take — so one optimizer config
+        # can be shared by optimizers with different signatures.
+        # Two keys sit next to `kwargs` rather than inside it:
+        #   warmup — optimizer *steps* over which the lr ramps linearly from
+        #            lr/warmup up to lr (genpose2's schedule). Counted in
+        #            steps, not batches, so batch_accumulate_to_next_step does
+        #            not stretch the ramp. Skipped when resuming (start_epoch
+        #            > 0), matching od3d's `scheduler.last_epoch > 0` guard.
+        #   lr_min — floor the scheduler decay may not fall below.
+        from omegaconf import OmegaConf as _OC
+        from o3b.io import get_obj_from_config
+        optim_cfg = _OC.create(dict(train_cfg.get("optimizer", {}) or {}))
+        if not optim_cfg.get("class_name"):
+            optim_cfg.class_name = "torch.optim.Adam"
+        if not optim_cfg.get("kwargs"):
+            optim_cfg.kwargs = {"lr": 1e-4, "weight_decay": 1e-4}
         params = list(self.meshes.parameters())
         params += [p for p in self.model.parameters() if p.requires_grad]
         # the inst_def6d head is built at eval() on the method (not inside
@@ -1626,7 +1644,15 @@ class MorpheusMethod(Method):
             ddp.broadcast_module_states(
                 [self.model, self.meshes, self.instance_deform_head],
             )
-        optimizer = torch.optim.Adam(params, **opt_kwargs)
+        optimizer = get_obj_from_config(params, config=optim_cfg)
+        lr_min = float(optim_cfg.get("lr_min") or 0.0)
+        # the lr each param group is configured with — the warmup ramps up to
+        # it, and the scheduler decays from it
+        base_lrs = [group["lr"] for group in optimizer.param_groups]
+        # both assigned once start_epoch is known (below), read at call time
+        scheduler = None
+        warmup_steps = 0
+        warmup_steps_done = 0
 
         def _optim_step():
             """Apply the accumulated gradients and open the next window.
@@ -1646,6 +1672,34 @@ class MorpheusMethod(Method):
             optimizer.step()
             optimizer.zero_grad()
             accum_pending = 0
+            _warmup_step()
+
+        def _warmup_step():
+            """Advance the linear lr ramp by one optimizer step.
+
+            Writes lr = base_lr * (step / warmup) directly, and stops once the
+            ramp is full: from there the epoch scheduler owns the lr, and a
+            warmup still rewriting it from base_lr would undo every decay.
+            A ramp long enough to outlive its epoch does exactly that to the
+            epochs it spans — keep `warmup` well under one epoch's worth of
+            optimizer steps (len(loader) / batch_accumulate_to_next_step).
+            """
+            nonlocal warmup_steps_done
+            if warmup_steps_done >= warmup_steps:
+                return
+            warmup_steps_done += 1
+            factor = warmup_steps_done / warmup_steps
+            for group, base_lr in zip(optimizer.param_groups, base_lrs):
+                group["lr"] = base_lr * factor
+            _clamp_lr()
+
+        def _clamp_lr():
+            """Hold the lr at train.optimizer.lr_min (no-op when unset)."""
+            if lr_min <= 0.0:
+                return
+            for group in optimizer.param_groups:
+                if group["lr"] < lr_min:
+                    group["lr"] = lr_min
 
         # referenced by _optim_step before the epoch loop assigns them
         accum_pending = 0
@@ -1657,7 +1711,6 @@ class MorpheusMethod(Method):
         # ported from od3d.methods.nemo.method.py's train.loss.appear/geo
         # branches (see the task docstrings for what's ported vs. inert).
         # Each task returns (loss, metrics); loss is already weighted.
-        from omegaconf import OmegaConf as _OC
         from o3b.task.task import build_task
         loss_cfg = train_cfg.get("loss", {}) or {}
 
@@ -1707,6 +1760,43 @@ class MorpheusMethod(Method):
             return
         if start_epoch > 0:
             logger.info(f"MorpheusMethod.train: resuming at epoch {start_epoch}/{epochs}")
+
+        # ── lr schedule, now that the resume epoch is known ───────────────────
+        # train.scheduler is stepped once per epoch (NeMo's schedule), so its
+        # last_epoch tracks the training epoch. The checkpoints carry no
+        # optimizer/scheduler state, so a resumed run replays the decay from
+        # scratch to land on the lr the epoch it resumes at would have had.
+        sched_cfg = _OC.create(dict(train_cfg.get("scheduler", {}) or {}))
+        if sched_cfg.get("class_name"):
+            scheduler = get_obj_from_config(optimizer, config=sched_cfg)
+            if start_epoch > 0:
+                import warnings
+                with warnings.catch_warnings():
+                    # torch warns about every step() taken before the first
+                    # optimizer.step(); here that is the replay, not a bug
+                    warnings.simplefilter("ignore", UserWarning)
+                    for _ in range(start_epoch):
+                        scheduler.step()
+                _clamp_lr()
+                logger.info(
+                    f"MorpheusMethod.train: lr at epoch {start_epoch} is "
+                    f"{optimizer.param_groups[0]['lr']:.2e}",
+                )
+        # the ramp is a start-of-training transient: a resumed run is already
+        # past it (od3d skips it on scheduler.last_epoch > 0). `warmup` may
+        # also live under train.scheduler as od3d's n_warmup_steps.
+        if start_epoch == 0:
+            warmup_steps = int(
+                optim_cfg.get("warmup") or sched_cfg.get("n_warmup_steps") or 0,
+            )
+            if warmup_steps > 0:
+                # start at step 0's lr rather than the full base lr, which the
+                # first batches would otherwise see before the first ramp step
+                _warmup_step()
+                logger.info(
+                    f"MorpheusMethod.train: lr warmup over {warmup_steps} "
+                    f"optimizer steps up to {base_lrs[0]:.2e}",
+                )
 
         # ── cost metrics ─────────────────────────────────────────────────────
         # Mirrors the eval-side keys in o3b.run:
@@ -1926,6 +2016,7 @@ class MorpheusMethod(Method):
                 if _wb is not None:
                     wb_log = {f"train/{k}": v for k, v in metrics.items()}
                     wb_log["train/epoch"] = epoch
+                    wb_log["train/lr"] = optimizer.param_groups[0]["lr"]
                     for k, v in qualit.items():
                         wb_log[f"train/qualit/{k}"] = _wb.Image(v)
                     _wb.log(wb_log)
@@ -1939,9 +2030,16 @@ class MorpheusMethod(Method):
             # proportionally smaller update.
             _optim_step()
 
+            # decay the lr once per epoch (NeMo's schedule), after the epoch's
+            # last update, and never below train.optimizer.lr_min
+            if scheduler is not None:
+                scheduler.step()
+                _clamp_lr()
+
             # every rank writes into the same slurm log — say which one
             _rank_tag = f"[rank {rank}] " if distributed else ""
             logger.info(f"{_rank_tag}Epoch {epoch}/{epochs} " +
+                        f"lr={optimizer.param_groups[0]['lr']:.2e} " +
                         " ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
 
             # epoch is 0-based, so after finishing it the method stands at
