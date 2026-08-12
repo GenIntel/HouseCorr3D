@@ -288,17 +288,22 @@ method:
     #   warmup — optimizer steps over which the lr ramps linearly from
     #            lr/warmup to lr (skipped when resuming from a checkpoint)
     #   lr_min — floor the scheduler's decay stops at
+    # Note the exponents are written 1.0e-4, not 1e-4: the bench CLI parses
+    # these configs with yaml.safe_load, whose YAML-1.1 float resolver needs
+    # the dot — `1e-4` would reach the optimizer as the *string* "1e-4".
+    # (_as_number in the method coerces such strings back, so od3d-style
+    # configs still work; this just keeps the config itself honest.)
     optimizer:
       class_name: torch.optim.Adam
       warmup: 100
-      lr_min: 1e-4
+      lr_min: 1.0e-4
       kwargs:
-        lr: 1e-3
+        lr: 1.0e-3
         weight_decay: 0.0
         betas:
           - 0.9
           - 0.999
-        eps: 1e-8
+        eps: 1.0e-8
     # stepped once per epoch, so 0.98^epoch: over the 30 epochs above the lr
     # falls from 1e-3 to ~5.5e-4, well above lr_min.
     scheduler:

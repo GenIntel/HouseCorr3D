@@ -1620,13 +1620,35 @@ class MorpheusMethod(Method):
         #            not stretch the ramp. Skipped when resuming (start_epoch
         #            > 0), matching od3d's `scheduler.last_epoch > 0` guard.
         #   lr_min — floor the scheduler decay may not fall below.
+        from omegaconf import ListConfig
         from omegaconf import OmegaConf as _OC
         from o3b.io import get_obj_from_config
+
+        def _as_number(value):
+            """Parse config numbers that arrived as strings.
+
+            The bench CLI reads these configs with yaml.safe_load, whose
+            YAML-1.1 resolver only treats an exponent form as a float when it
+            carries a dot: `lr: 1e-3` loads as the *string* "1e-3" and reaches
+            torch.optim.Adam as one ("'<=' not supported between instances of
+            'float' and 'str'"). Coerce what looks numeric, recursing into
+            lists (betas) and leaving genuine strings alone.
+            """
+            if isinstance(value, str):
+                try:
+                    return float(value)
+                except ValueError:
+                    return value
+            if isinstance(value, (list, ListConfig)):
+                return [_as_number(v) for v in value]
+            return value
+
         optim_cfg = _OC.create(dict(train_cfg.get("optimizer", {}) or {}))
         if not optim_cfg.get("class_name"):
             optim_cfg.class_name = "torch.optim.Adam"
         if not optim_cfg.get("kwargs"):
             optim_cfg.kwargs = {"lr": 1e-4, "weight_decay": 1e-4}
+        optim_cfg.kwargs = {k: _as_number(v) for k, v in optim_cfg.kwargs.items()}
         params = list(self.meshes.parameters())
         params += [p for p in self.model.parameters() if p.requires_grad]
         # the inst_def6d head is built at eval() on the method (not inside
@@ -1767,6 +1789,8 @@ class MorpheusMethod(Method):
         # optimizer/scheduler state, so a resumed run replays the decay from
         # scratch to land on the lr the epoch it resumes at would have had.
         sched_cfg = _OC.create(dict(train_cfg.get("scheduler", {}) or {}))
+        if sched_cfg.get("kwargs"):
+            sched_cfg.kwargs = {k: _as_number(v) for k, v in sched_cfg.kwargs.items()}
         if sched_cfg.get("class_name"):
             scheduler = get_obj_from_config(optimizer, config=sched_cfg)
             if start_epoch > 0:
