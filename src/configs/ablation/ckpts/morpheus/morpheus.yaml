@@ -59,9 +59,6 @@ method:
     toy_truck:        ${checkpoints_cats.toy_truck}
     wallet:           ${checkpoints_cats.wallet}
 
-  train:
-    checkpoint_dir: ${platform.path_exps}/${checkpoint_run_name}
-
 # ── per-category resolved paths ───────────────────────────────────────────────
 checkpoints_cats:
   backpack:         ${platform.path_exps}/${checkpoints_cats_run_name.backpack}/nemo.ckpt
@@ -116,8 +113,8 @@ checkpoints_cats:
   wallet:           ${platform.path_exps}/${checkpoints_cats_run_name.wallet}/nemo.ckpt
 
 # ── run-directory names ───────────────────────────────────────────────────────
-checkpoint_run_name:
-
+# the bench run name each category was trained under; a training run writes to
+# ${platform.path_exps}/<its own run name> (see o3b/run.py)
 checkpoints_cats_run_name:
   # FINISHED (32)
   backpack:         11-08_17-15-06_Omni6DPose_NeMo_gen2com3dwoapp_wo_app_loss_pose6d_genpose2_backpack_slurm

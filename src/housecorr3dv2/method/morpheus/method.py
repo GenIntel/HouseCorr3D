@@ -83,6 +83,8 @@ class MorpheusMethod(Method):
         train_dataset: Optional[dict] = None,
         obj_gl_tform4x4_obj_morpheus: Optional[list] = None,
         instance_deform_net: Optional[dict] = None,
+        mesh_ncds_rescale: bool = True,
+        mesh_ncds_recenter: bool = True,
         device: str = "cuda:0",
         **kwargs,
     ):
@@ -175,6 +177,14 @@ class MorpheusMethod(Method):
             head.resnet = _build_model(OmegaConf.create(dict(idn_cfg["resnet"])))
             self.instance_deform_head = head.to(device).eval()
             self.instance_deform_affine = bool(idn_cfg.get("affine", True))
+
+        # ── predicted-mesh NCDS normalisation ───────────────────────────────
+        # pred_cam_tform4x4_obj is an NCDS pose, so the verts it poses must be
+        # NCDS. The deform head above moves both the extent and the centre of
+        # the canonical verts, so renormalise (longest side → 2, AABB centre →
+        # origin) before pred_mesh leaves this method.
+        self.mesh_ncds_rescale  = bool(mesh_ncds_rescale)
+        self.mesh_ncds_recenter = bool(mesh_ncds_recenter)
 
         # ── training config ─────────────────────────────────────────────────
         self.train_cfg = dict(train) if train else {}
@@ -1238,9 +1248,11 @@ class MorpheusMethod(Method):
         # Verts stay in normalised (ncds) space: pred_cam_tform4x4_obj is the NCDS
         # pose (cam ← obj_ncds), so it maps normalised verts straight to camera
         # space.  (If the pose is ever switched to metric, scale verts here by
-        # max(size3d) / _OBJ_SIZE_NCDS to match.)
+        # max(size3d) / _OBJ_SIZE_NCDS to match.)  Deformation leaves the verts
+        # only nominally NCDS, so mesh_ncds_rescale / mesh_ncds_recenter put them
+        # back on the convention the pose assumes.
         try:
-            from o3b.data.datatypes.mesh import Mesh as _Mesh
+            from o3b.data.datatypes.mesh import Mesh as _Mesh, verts_ncds as _verts_ncds
             pred_mesh_list = []
             for b in range(B):
                 cat_id  = int(category[b]) if category is not None else 0
@@ -1255,6 +1267,7 @@ class MorpheusMethod(Method):
                 else:
                     verts = self.meshes.get_verts_with_mesh_id(cat_idx).float().detach().cpu()  # (V,3) obj_gl (ncds)
                 faces = self.meshes.get_faces_with_mesh_id(cat_idx).long().detach().cpu()   # (F,3)
+                verts = _verts_ncds(verts, self.mesh_ncds_rescale, self.mesh_ncds_recenter)
                 pred_mesh_list.append(_Mesh(verts=verts, faces=faces))
             setattr(batch, f"{prefix}pred_mesh", pred_mesh_list)
         except Exception as e:
