@@ -1,0 +1,29 @@
+# Evaluate on the real (ROPE) test pairs instead of the synthetic (SOPE) ones.
+#
+# Training is untouched — morpheus still trains on
+# hc3d_frame_object_train_1k_cat_sharded (synthetic); only the eval dataset of
+# hc3d_crsp3d_frame_object_pair_nn is swapped:
+#   hc3d_frame_object_test_pair_cat_sharded
+#     → hc3d_frame_object_test_real_pair_cat_sharded   (filter_is_real: true,
+#       and its own sharded_name, so the real cache never collides with the
+#       synthetic one)
+#
+# `dataset_name` replaces the base config named in the benchmark's
+# `defaults: - dataset:` list; the benchmark's remaining dataset keys
+# (category, img_size, transform, …) are merged on top of it unresolved, so
+# ${category} still drives the real config's categories / sharded_name.
+#
+# Only these 5 categories are annotated in the real (ROPE) data, so pair this
+# with category/housecorr3d_5:
+#   bread, facial_cream, hair_dryer, handbag, tooth_brush
+#
+# The real sharded cache has to exist on the platform first:
+#   o3b dataset init -d hc3d_frame_object_test_real_pair_cat_sharded --override \
+#       -p slurm_lmbl40 --remote \
+#       -a "-c bread,-c facial_cream,-c hair_dryer,-c handbag,-c tooth_brush"
+#
+#   o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#       -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,category/housecorr3d_5
+
+dataset:
+  dataset_name: hc3d_frame_object_test_real_pair_cat_sharded

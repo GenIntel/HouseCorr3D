@@ -117,6 +117,35 @@ would load as if it were complete. Re-runs compare relative path and size and se
 only what is missing, so they resume rather than restart; an identical target is
 skipped, and one that exists but differs is left alone unless `--override`.
 
+### Publish a sharded cache on the HuggingFace Hub
+
+Instead of moving shards from cluster to cluster, push them once to the repo the
+dataset config names in `huggingface_name`. That name interpolates `${category}`,
+so each category gets its own repo, holding the cache in a folder named exactly
+like the local `sharded/<sharded_name>` directory — a consumer clones only the
+category it needs, and caches differing only in shard parameters (item cap, shard
+size, resolution, mesh type) coexist inside one category's repo:
+
+```bash
+o3b dataset hf-upload -d hc3d_frame_object_test_pair_cat_sharded --override -p slurm_lmbl40 --remote -a "-c backpack"
+o3b dataset hf-upload -d hc3d_frame_object_train_cat_sharded -p slurm_lmbl40 --remote -a "-c backpack,-c book"
+o3b dataset hf-upload -d hc3d_frame_object_test_real_pair_cat_sharded -p slurm_lmbl40 -c bread -n
+```
+
+`--remote` submits the upload as an sbatch job on the platform holding the shards
+(`-a` one job, and one repo, per category), `-n` previews path/size/target URL, and `--override`
+replaces a folder already in the repo — dropping files the rebuilt cache no
+longer has. New repos are created private; `--public` makes them public. The
+token comes from `credentials.huggingface.token` in the platform config and is
+exported into remote jobs as `HF_TOKEN`.
+
+Setting `use_huggingface: true` in the dataset config flips the *loading* side:
+`o3b dataset init` / `viz` / a benchmark run then downloads
+`<huggingface_name>/<sharded_name>` into `<path_preprocess>/sharded/<sharded_name>`
+— exactly where a local build would have put it — instead of building the cache
+from raw data. Nothing else changes downstream, a machine that already has the
+directory never contacts the hub, and no index or ROPE/SOPE files are needed there.
+
 ## Benchmark
 
 ### Run locally

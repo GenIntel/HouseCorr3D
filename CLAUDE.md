@@ -58,6 +58,13 @@ o3b dataset viz -d hc3d_object --port 8090   # pin the viser port (local or --re
 o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter
 o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter -c '*' -n
 
+# Publish a built sharded cache on the HuggingFace Hub: huggingface_name
+# interpolates ${category}, so one repo per category, each holding the cache in a
+# folder named after sharded_name (see o3b/dataset/huggingface.py).
+# The config's use_huggingface: true then downloads it instead of building it.
+o3b dataset hf-upload -d hc3d_frame_object_test_pair_cat_sharded --override -p slurm_lmbl40 --remote -a "-c backpack"
+o3b dataset hf-upload -d hc3d_frame_object_train_cat_sharded -p slurm_lmbl40 -c backpack -n   # preview
+
 # Axis-convention helper
 o3b dataset tform -d hc3d_object
 ```
