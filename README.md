@@ -121,10 +121,7 @@ skipped, and one that exists but differs is left alone unless `--override`.
 
 Instead of moving shards from cluster to cluster, push them once to the repo the
 dataset config names in `huggingface_name`. That name interpolates `${category}`,
-so each category gets its own repo, holding the cache in a folder named exactly
-like the local `sharded/<sharded_name>` directory — a consumer clones only the
-category it needs, and caches differing only in shard parameters (item cap, shard
-size, resolution, mesh type) coexist inside one category's repo:
+so each category gets its own repo — a consumer pulls only the category it needs:
 
 ```bash
 o3b dataset hf-upload -d hc3d_frame_object_test_pair_cat_sharded --override -p slurm_lmbl40 --remote -a "-c backpack"
@@ -134,17 +131,34 @@ o3b dataset hf-upload -d hc3d_frame_object_test_real_pair_cat_sharded -p slurm_l
 
 `--remote` submits the upload as an sbatch job on the platform holding the shards
 (`-a` one job, and one repo, per category), `-n` previews path/size/target URL, and `--override`
-replaces a folder already in the repo — dropping files the rebuilt cache no
+replaces a config already in the repo — dropping shards the rebuilt cache no
 longer has. New repos are created private; `--public` makes them public. The
 token comes from `credentials.huggingface.token` in the platform config and is
-exported into remote jobs as `HF_TOKEN`.
+exported into remote jobs as `HF_TOKEN`. Every upload prints the account and
+token role it is acting as, because that credential overrides any
+`huggingface-cli login` on the machine.
+
+**The cache is converted to Parquet on the way up.** The local cache is
+`save_to_disk` output (`.arrow` + `state.json`), which the Hub cannot serve: a
+repo holding it has no dataset viewer and no Croissant metadata. `hf-upload`
+therefore pushes through `Dataset.push_to_hub`, which writes Parquet shards and
+maintains the README `configs:` block both features are built from. Each cache
+becomes one *config* named after its `sharded_name` — so caches differing only in
+shard parameters (item cap, shard size, resolution, mesh type) coexist in one
+category's repo — and the deduplicated mesh sidecar becomes a `<name>_meshes`
+config beside it. The round-trip is lossless (same Arrow schema, same nested
+tensor records); the viewer shows rows, columns and schema, but the tensor blobs
+render as truncated binary rather than image previews, since the codec stores
+zstd-compressed bytes rather than `datasets` `Image` features.
 
 Setting `use_huggingface: true` in the dataset config flips the *loading* side:
-`o3b dataset init` / `viz` / a benchmark run then downloads
-`<huggingface_name>/<sharded_name>` into `<path_preprocess>/sharded/<sharded_name>`
-— exactly where a local build would have put it — instead of building the cache
-from raw data. Nothing else changes downstream, a machine that already has the
-directory never contacts the hub, and no index or ROPE/SOPE files are needed there.
+`o3b dataset init` / `viz` / a benchmark run then `load_dataset`s
+`<huggingface_name>` config `<sharded_name>` (into the `datasets` cache, i.e.
+`HF_DATASETS_CACHE` / the platform's `path_hf_datasets_cache`) instead of building
+the cache from raw data. Nothing else changes downstream — items decode exactly as
+they do from a local build — a machine that already has
+`sharded/<sharded_name>` on disk keeps using it and never contacts the hub, and no
+index or ROPE/SOPE files are needed on a machine that only consumes the hub copy.
 
 ## Benchmark
 
