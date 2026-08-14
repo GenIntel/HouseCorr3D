@@ -253,6 +253,14 @@ class MorpheusMethod(Method):
         - NeMo format:     ``{'net_state_dict': ..., 'meshes_feats': ...}``
           NeMo keys are prefixed 'backbone.' / 'head.' and loaded into the
           corresponding sub-models of a SequentialModel (index 0 / 1…).
+
+        A checkpoint named for a category being evaluated must load: a missing
+        file, an unreadable one or an unrecognised format raises instead of
+        warning, because continuing would evaluate an untrained model and
+        report its metrics under the method's name. Categories not being
+        evaluated, and categories mapped to an empty path, are skipped.
+        (Training a category for the first time therefore runs *without* a
+        ckpts/ ablation — the checkpoint it writes is what a later run selects.)
         """
         from pathlib import Path
         from collections import OrderedDict
@@ -265,9 +273,20 @@ class MorpheusMethod(Method):
                 continue
             p = Path(str(fpath))
             if not p.exists():
-                logger.warning(f"MorpheusMethod: checkpoint not found for '{cat}': {fpath}")
-                continue
-            ckpt = torch.load(str(p), map_location="cpu", weights_only=False)
+                raise FileNotFoundError(
+                    f"MorpheusMethod: checkpoint not found for '{cat}': {fpath}\n"
+                    f"The path is built from the ckpts/ ablation's run name, which "
+                    f"must be the name of the bench run that trained this category "
+                    f"(that run wrote its checkpoints to "
+                    f"${{platform.path_exps}}/<its own run name>/morpheus.ckpt)."
+                )
+            try:
+                ckpt = torch.load(str(p), map_location="cpu", weights_only=False)
+            except Exception as e:
+                raise RuntimeError(
+                    f"MorpheusMethod: checkpoint for '{cat}' could not be read "
+                    f"({fpath}): {e}"
+                ) from e
 
             if "meshes" in ckpt:
                 # Morpheus native format
@@ -310,7 +329,10 @@ class MorpheusMethod(Method):
                             logger.debug(f"MorpheusMethod: unexpected keys for '{cat}' ({prefix}): {unexpected}")
                         logger.info(f"MorpheusMethod: loaded {prefix[:-1]} from NeMo ckpt for '{cat}'")
                     except Exception as e:
-                        logger.warning(f"MorpheusMethod: {prefix[:-1]} load failed for '{cat}': {e}")
+                        raise RuntimeError(
+                            f"MorpheusMethod: {prefix[:-1]} load failed for '{cat}' "
+                            f"({fpath}): {e}"
+                        ) from e
 
                 # Full meshes state from meshes_feats: DMTet geometry (sdf_coordmlps),
                 # vertex feature bank (feat_coordmlps), _feat_clutter, deform net, …
@@ -366,18 +388,24 @@ class MorpheusMethod(Method):
                                         logger.debug(f"MorpheusMethod: instance_deform unexpected keys for '{cat}': {unexpected}")
                                     logger.info(f"MorpheusMethod: loaded instance_deform_net from NeMo ckpt for '{cat}'")
                                 except Exception as e:
-                                    logger.warning(f"MorpheusMethod: instance_deform load failed for '{cat}': {e}")
+                                    raise RuntimeError(
+                                        f"MorpheusMethod: instance_deform load failed "
+                                        f"for '{cat}' ({fpath}): {e}"
+                                    ) from e
                             else:
                                 logger.warning(f"MorpheusMethod: no instance_deform_net keys in ckpt for '{cat}'")
                         logger.info(f"MorpheusMethod: loaded meshes_feats from NeMo ckpt for '{cat}'")
                     except Exception as e:
-                        logger.warning(f"MorpheusMethod: meshes_feats load failed for '{cat}': {e}")
+                        raise RuntimeError(
+                            f"MorpheusMethod: meshes_feats load failed for '{cat}' "
+                            f"({fpath}): {e}"
+                        ) from e
             else:
-                logger.warning(
+                raise RuntimeError(
                     f"MorpheusMethod: unrecognised checkpoint format for '{cat}' "
-                    f"(keys: {list(ckpt.keys())[:5]})"
+                    f"({fpath}; keys: {list(ckpt.keys())[:5]}) — expected a native "
+                    f"checkpoint ('meshes') or a NeMo one ('net_state_dict')"
                 )
-                continue
 
             logger.info(f"MorpheusMethod: loaded checkpoint for '{cat}' from {fpath}")
             self.has_checkpoints = True
