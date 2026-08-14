@@ -83,8 +83,8 @@ class MorpheusMethod(Method):
         train_dataset: Optional[dict] = None,
         obj_gl_tform4x4_obj_morpheus: Optional[list] = None,
         instance_deform_net: Optional[dict] = None,
-        mesh_ncds_rescale: bool = True,
-        mesh_ncds_recenter: bool = True,
+        mesh_ncds_rescale: bool = False,
+        mesh_ncds_recenter: bool = False,
         device: str = "cuda:0",
         **kwargs,
     ):
