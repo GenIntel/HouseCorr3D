@@ -213,6 +213,48 @@ class MorpheusMethod(Method):
         if checkpoints_cats:
             self._load_checkpoints(checkpoints_cats)
 
+        # Inference mode, like NeMo's __init__ (od3d.methods.nemo.method: net /
+        # net_pose / meshes .eval() right after load_checkpoint_params).  The
+        # NeMo branch of _load_checkpoints has already re-marched the mesh and
+        # rotated it into obj_gl — re-marching now would undo that rotation.
+        self._set_eval_mode(update_meshes=self._verts_obj_morpheus is None)
+
+    # ── train / eval mode ──────────────────────────────────────────────────
+    # NeMo switches every sub-module explicitly at each phase boundary
+    # (od3d.methods.nemo.method: __init__, test(), train_epoch()).  This method
+    # has no test() — the bench runner calls train_method() and then forward()
+    # — so the switch happens at construction and around training instead.
+
+    def _set_eval_mode(self, update_meshes: bool = True) -> None:
+        """Put model, deform head and meshes into inference mode.
+
+        ``meshes.eval()`` is more than a flag flip: DMTet.eval() re-marches
+        verts / faces / feats from the SDF and feature MLPs (see
+        DMTet_x_Gaussians.eval).  Those tensors are *not* in the state dict —
+        only the implicit MLPs are — so this is what makes a loaded checkpoint's
+        geometry take effect, exactly as NeMo's post-load eval() does.  It also
+        drops the training-time tet jitter and the grad graph, so the same
+        checkpoint scores the same whether it was just trained or just loaded.
+        ``update_meshes=False`` keeps verts a caller has already posed itself.
+        """
+        self.model.eval()
+        if self.instance_deform_head is not None:
+            self.instance_deform_head.eval()
+        if update_meshes:
+            self.meshes.eval()
+        else:
+            self.meshes.train(False)
+
+    def _set_train_mode(self) -> None:
+        """Counterpart of :meth:`_set_eval_mode` (NeMo train_epoch)."""
+        self.model.train()
+        if self.instance_deform_head is not None:
+            self.instance_deform_head.train()
+        # cached renderings belong to the geometry the epoch is about to change
+        if hasattr(self.meshes, "del_pre_rendered"):
+            self.meshes.del_pre_rendered()
+        self.meshes.train()
+
     def _get_pose_model(self) -> "OD3D_Model":
         """Build the pose model (e.g. GenPose2) on first use and cache it.
 
@@ -1693,10 +1735,9 @@ class MorpheusMethod(Method):
         params = list(self.meshes.parameters())
         params += [p for p in self.model.parameters() if p.requires_grad]
         # the inst_def6d head is built at eval() on the method (not inside
-        # self.meshes), so it needs to be trained explicitly — otherwise
-        # deform_reg / deform_smooth_reg have no parameters to act on
+        # self.meshes), so its parameters have to be collected explicitly —
+        # otherwise deform_reg / deform_smooth_reg have nothing to act on
         if self.instance_deform_head is not None:
-            self.instance_deform_head.train()
             params += [p for p in self.instance_deform_head.parameters()
                        if p.requires_grad]
         # torch seeds its generator from OS entropy, so the ranks' freshly
@@ -1823,6 +1864,11 @@ class MorpheusMethod(Method):
             return
         if start_epoch > 0:
             logger.info(f"MorpheusMethod.train: resuming at epoch {start_epoch}/{epochs}")
+
+        # out of the inference mode __init__ left every sub-module in, and drop
+        # the renderings cached for the geometry this run is about to change
+        # (NeMo train_epoch).  _set_eval_mode() at the end puts them back.
+        self._set_train_mode()
 
         # ── lr schedule, now that the resume epoch is known ───────────────────
         # train.scheduler is stepped once per epoch (NeMo's schedule), so its
@@ -2162,3 +2208,7 @@ class MorpheusMethod(Method):
                                for k, v in cost_metrics.items()))
         if _wb is not None:
             _wb.log(cost_metrics)
+
+        # the bench runner evaluates straight after this returns — enter it in
+        # the same inference mode a checkpoint-only run starts in (NeMo test())
+        self._set_eval_mode()
