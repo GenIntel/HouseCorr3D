@@ -204,7 +204,7 @@ o3b platform runi -p slurm_jupiter_morpheus --pull
 ### HouseCorr3D benchmark: the Morpheus sweeps
 
 One job per category (`category/housecorr3d` = all 50, `category/housecorr3d_5` =
-the 5 the real/ROPE data annotates). Adding `use_hf` to the combo sets
+the 5 the real/ROPE data annotates). Adding `morpheus/dataset/use_hf` to the combo sets
 `use_huggingface: true` on both the eval and the training dataset, so a platform
 without the sharded caches on disk pulls them from
 [`GenIntelLab/HouseCorr3D`](https://huggingface.co/datasets/GenIntelLab/HouseCorr3D)
@@ -216,7 +216,7 @@ pass and writes `morpheus.ckpt` into its run directory):
 
 ```bash
 o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,category/housecorr3d
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,use_hf,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
 ```
 
 Evaluate the trained checkpoints — `ckpts/morpheus/morpheus.yaml` maps each
@@ -225,7 +225,7 @@ is already at `train.epochs`:
 
 ```bash
 o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,use_hf,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
 ```
 
 Same checkpoints against the real (ROPE) test pairs: `morpheus/dataset/hc3d_real`
@@ -234,7 +234,7 @@ so training stays synthetic and the sweep narrows to the 5 annotated categories:
 
 ```bash
 o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,category/housecorr3d_5
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,use_hf,category/housecorr3d_5
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,morpheus/dataset/use_hf,category/housecorr3d_5
 ```
 
 `bench fetch` / `bench viz` take the same `-b` / `-a` pair to collect the runs'
