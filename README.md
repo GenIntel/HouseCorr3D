@@ -163,8 +163,8 @@ codec stores zstd-compressed bytes rather than `datasets` `Image` features.
 
 Setting `use_huggingface: true` in the dataset config flips the *loading* side:
 `o3b dataset init` / `viz` / a benchmark run then `load_dataset`s
-`<huggingface_name>` subset `<huggingface_config_name>` (into the `datasets` cache, i.e.
-`HF_DATASETS_CACHE` / the platform's `path_hf_datasets_cache`) instead of building
+`<huggingface_name>` subset `<huggingface_config_name>` (into the HuggingFace caches, i.e.
+`HF_HOME` / the platform's `path_hf_home`) instead of building
 the cache from raw data. Nothing else changes downstream — items decode exactly as
 they do from a local build — a machine that already has
 `sharded/<sharded_name>` on disk keeps using it and never contacts the hub, and no

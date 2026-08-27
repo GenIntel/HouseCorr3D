@@ -9,8 +9,8 @@
 # when that directory is missing (o3b/dataset/dataset.py). So on a platform that
 # already holds the caches this ablation changes nothing, and on a fresh machine
 # — no index.db / frames.db, no ROPE / SOPE — the same run works anyway.
-# Downloads land in the platform's path_hf_datasets_cache, ~2 GB per test
-# category, so prefer a persistent path over node-local /tmp for a big sweep.
+# Downloads land in the platform's path_hf_home (exported as HF_HOME), ~2 GB per
+# test category, so prefer a persistent path over node-local /tmp for a big sweep.
 #
 # GenIntelLab/HouseCorr3D carries all 50 housecorr3d categories of both caches:
 #   eval  → hc3d_frame_object_test_n1000_b100_r512_mmc16_c${category}
