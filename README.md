@@ -1,6 +1,6 @@
 # Category-Level 3D Correspondence in Camera Space via Morphable Object Priors (ECCV 2026) 
 
-Dense 3-D correspondence on household objects: the HouseCorr3D dataset, the
+3D correspondence for household objects: the HouseCorr3D dataset, the
 benchmark, and the methods evaluated on it. Everything is driven by the `o3b`
 CLI, which lives in the `third_party/o3b` submodule; `src/housecorr3dv2/` adds
 the methods and the benchmark configs on top of it.
