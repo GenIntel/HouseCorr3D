@@ -1,0 +1,130 @@
+# Checkpoint paths for MorpheusMethod, read back off the HuggingFace Hub — the
+# same selection as ckpts/morpheus/morpheus.yaml, which points at the run
+# directories on the platform that trained them.
+#
+# hf://<repo_id>/<path in repo> is resolved by o3b.checkpoints.resolve_checkpoint
+# wherever a checkpoint path is expected: it downloads through hf_hub_download
+# (cached under HF_HOME, so a second run does not re-fetch) and hands the method
+# a local file. Plain filesystem paths pass through untouched, so the two ckpts/
+# ablations are interchangeable.
+#
+# The layout is <prefix>/<category>/<basename> in the *model* repo — free of run
+# names and timestamps, so re-uploading a retrained category replaces its file in
+# place and this config never has to change. Publish with:
+#   o3b bench hf-upload -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#                       -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+#
+# Usage — needs no cluster and no run directories, only the Hub:
+#   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+#                 -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/use_hf,category/housecorr3d
+
+# same repo `o3b bench hf-upload` publishes to (see ckpts/morpheus/morpheus.yaml)
+checkpoints_huggingface:
+  repo_id: GenIntelLab/HouseCorr3D
+  prefix: morpheus
+
+method:
+  checkpoints_cats:
+    backpack:        ${checkpoints_cats.backpack}
+    book:            ${checkpoints_cats.book}
+    bottle:          ${checkpoints_cats.bottle}
+    box:             ${checkpoints_cats.box}
+    bread:           ${checkpoints_cats.bread}
+    coconut:         ${checkpoints_cats.coconut}
+    conch:           ${checkpoints_cats.conch}
+    corn:            ${checkpoints_cats.corn}
+    dinosaur:        ${checkpoints_cats.dinosaur}
+    dish:            ${checkpoints_cats.dish}
+    doll:            ${checkpoints_cats.doll}
+    egg:             ${checkpoints_cats.egg}
+    eraser:          ${checkpoints_cats.eraser}
+    facial_cream:    ${checkpoints_cats.facial_cream}
+    flower_pot:      ${checkpoints_cats.flower_pot}
+    glasses_case:    ${checkpoints_cats.glasses_case}
+    hair_dryer:      ${checkpoints_cats.hair_dryer}
+    hamburger:       ${checkpoints_cats.hamburger}
+    hand_cream:      ${checkpoints_cats.hand_cream}
+    handbag:         ${checkpoints_cats.handbag}
+    knife:           ${checkpoints_cats.knife}
+    lemon:           ${checkpoints_cats.lemon}
+    light:           ${checkpoints_cats.light}
+    lotus_root:      ${checkpoints_cats.lotus_root}
+    mango:           ${checkpoints_cats.mango}
+    mangosteen:      ${checkpoints_cats.mangosteen}
+    medicine_bottle: ${checkpoints_cats.medicine_bottle}
+    mouse:           ${checkpoints_cats.mouse}
+    mug:             ${checkpoints_cats.mug}
+    orange:          ${checkpoints_cats.orange}
+    pillow:          ${checkpoints_cats.pillow}
+    pomegranate:     ${checkpoints_cats.pomegranate}
+    power_strip:     ${checkpoints_cats.power_strip}
+    remote_control:  ${checkpoints_cats.remote_control}
+    sausage:         ${checkpoints_cats.sausage}
+    shampoo:         ${checkpoints_cats.shampoo}
+    shoe:            ${checkpoints_cats.shoe}
+    shrimp:          ${checkpoints_cats.shrimp}
+    teapot:          ${checkpoints_cats.teapot}
+    tooth_brush:     ${checkpoints_cats.tooth_brush}
+    tooth_paste:     ${checkpoints_cats.tooth_paste}
+    toy_animals:     ${checkpoints_cats.toy_animals}
+    toy_boat:        ${checkpoints_cats.toy_boat}
+    toy_bus:         ${checkpoints_cats.toy_bus}
+    toy_car:         ${checkpoints_cats.toy_car}
+    toy_motorcycle:  ${checkpoints_cats.toy_motorcycle}
+    toy_plane:       ${checkpoints_cats.toy_plane}
+    toy_train:       ${checkpoints_cats.toy_train}
+    toy_truck:       ${checkpoints_cats.toy_truck}
+    wallet:          ${checkpoints_cats.wallet}
+
+# ── per-category Hub URLs ─────────────────────────────────────────────────────
+checkpoints_cats:
+  backpack:        hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/backpack/morpheus.ckpt
+  book:            hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/book/morpheus.ckpt
+  bottle:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/bottle/morpheus.ckpt
+  box:             hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/box/morpheus.ckpt
+  bread:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/bread/morpheus.ckpt
+  coconut:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/coconut/morpheus.ckpt
+  conch:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/conch/morpheus.ckpt
+  corn:            hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/corn/morpheus.ckpt
+  dinosaur:        hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/dinosaur/morpheus.ckpt
+  dish:            hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/dish/morpheus.ckpt
+  doll:            hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/doll/morpheus.ckpt
+  egg:             hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/egg/morpheus.ckpt
+  eraser:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/eraser/morpheus.ckpt
+  facial_cream:    hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/facial_cream/morpheus.ckpt
+  flower_pot:      hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/flower_pot/morpheus.ckpt
+  glasses_case:    hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/glasses_case/morpheus.ckpt
+  hair_dryer:      hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/hair_dryer/morpheus.ckpt
+  hamburger:       hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/hamburger/morpheus.ckpt
+  hand_cream:      hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/hand_cream/morpheus.ckpt
+  handbag:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/handbag/morpheus.ckpt
+  knife:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/knife/morpheus.ckpt
+  lemon:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/lemon/morpheus.ckpt
+  light:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/light/morpheus.ckpt
+  lotus_root:      hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/lotus_root/morpheus.ckpt
+  mango:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/mango/morpheus.ckpt
+  mangosteen:      hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/mangosteen/morpheus.ckpt
+  medicine_bottle: hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/medicine_bottle/morpheus.ckpt
+  mouse:           hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/mouse/morpheus.ckpt
+  mug:             hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/mug/morpheus.ckpt
+  orange:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/orange/morpheus.ckpt
+  pillow:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/pillow/morpheus.ckpt
+  pomegranate:     hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/pomegranate/morpheus.ckpt
+  power_strip:     hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/power_strip/morpheus.ckpt
+  remote_control:  hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/remote_control/morpheus.ckpt
+  sausage:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/sausage/morpheus.ckpt
+  shampoo:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/shampoo/morpheus.ckpt
+  shoe:            hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/shoe/morpheus.ckpt
+  shrimp:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/shrimp/morpheus.ckpt
+  teapot:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/teapot/morpheus.ckpt
+  tooth_brush:     hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/tooth_brush/morpheus.ckpt
+  tooth_paste:     hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/tooth_paste/morpheus.ckpt
+  toy_animals:     hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_animals/morpheus.ckpt
+  toy_boat:        hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_boat/morpheus.ckpt
+  toy_bus:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_bus/morpheus.ckpt
+  toy_car:         hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_car/morpheus.ckpt
+  toy_motorcycle:  hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_motorcycle/morpheus.ckpt
+  toy_plane:       hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_plane/morpheus.ckpt
+  toy_train:       hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_train/morpheus.ckpt
+  toy_truck:       hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/toy_truck/morpheus.ckpt
+  wallet:          hf://${checkpoints_huggingface.repo_id}/${checkpoints_huggingface.prefix}/wallet/morpheus.ckpt

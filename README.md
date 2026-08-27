@@ -219,13 +219,15 @@ o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a m
 o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
 ```
 
-Evaluate the trained checkpoints — `ckpts/morpheus/morpheus.yaml` maps each
-category to the run that trained it, and training is skipped when the checkpoint
-is already at `train.epochs`:
+Evaluate the trained checkpoints — `ckpts/morpheus/morpheus_hf.yaml` maps each
+category to an `hf://` URL in the model repo, downloaded on demand and cached, so
+no run directories are needed; training is then skipped, since a checkpoint at
+`train.epochs` counts as complete. Swap in `ckpts/morpheus/morpheus.yaml` to read
+the same checkpoints out of `${platform.path_exps}/<run_name>/` instead:
 
 ```bash
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/use_hf,category/housecorr3d
 ```
 
 Same checkpoints against the real (ROPE) test pairs: `morpheus/dataset/hc3d_real`
@@ -233,12 +235,57 @@ swaps only the eval dataset for `hc3d_frame_object_test_real_pair_cat_sharded`,
 so training stays synthetic and the sweep narrows to the 5 annotated categories:
 
 ```bash
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,category/housecorr3d_5
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,morpheus/dataset/use_hf,category/housecorr3d_5
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,category/housecorr3d_5
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,morpheus/dataset/use_hf,category/housecorr3d_5
 ```
 
 `bench fetch` / `bench viz` take the same `-b` / `-a` pair to collect the runs'
 metrics into `tables/` and to browse their qualitative renders.
+
+### Publish the trained checkpoints
+
+`ckpts/morpheus/morpheus_hf.yaml` above only works once the checkpoints are on
+the Hub. `bench hf-upload` puts them there — it takes the same `-b` / `-a` line
+as a run, and uploads whatever checkpoint *that* run would load, read out of the
+resolved `method.checkpoints_cats`. So it is pointed at the run-directory
+ablation, `ckpts/morpheus/morpheus.yaml`, not at the `_hf` one:
+
+```bash
+o3b bench hf-upload --remote -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d -n
+o3b bench hf-upload --remote -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+```
+
+`--remote` submits the upload as an sbatch job on `-p`, so the checkpoints go
+straight from that platform to the Hub — the same idea as `o3b dataset hf-upload
+--remote`. Without it the upload runs here, which means every file is first
+pulled off the cluster and then pushed to the Hub: 4.6 GB each way for the
+50-category sweep, instead of one hop. The local benchmark/ablation YAMLs are
+staged on the platform as `bench rrun` does, so an uncommitted edit to the
+`ckpts/` ablation still applies.
+
+Each category lands at `<prefix>/<category>/<basename>` — for the config above,
+`morpheus/<category>/morpheus.ckpt` in the *model* repo `GenIntelLab/HouseCorr3D`
+(a different Hub namespace from the identically named *dataset* repo holding the
+sharded caches, so the two never collide). The path carries no run name or
+timestamp, which is what lets `morpheus_hf.yaml` hardcode it and a retrained
+category replace its file in place. `-n` previews, `--override` replaces a
+checkpoint already in the repo instead of skipping it, `--repo` / `--prefix`
+override the `checkpoints_huggingface` block, and `--private` creates a new repo
+private — the default is public, since a `_hf` ablation is only usable without a
+token if the checkpoints it names are.
+
+Without `--remote` the upload needs the files on this machine, so a remote `-p`
+is fetched first through the same code path as `bench rsync`, which copies them
+without publishing:
+
+```bash
+o3b bench rsync -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+```
+
+That lands them in `${platform.path_exps}` as the `-t` platform resolves it
+(default `default`, i.e. here) — which is where a local `bench run` with the same
+ablation then looks. Already-copied checkpoints are skipped, so running the two
+commands in sequence transfers nothing twice.
 
 ### Sync offline W&B runs
 
