@@ -1,4 +1,4 @@
-# Category-Level 3D Correspondence in Camera Space via Morphable Object Priors
+# Category-Level 3D Correspondence in Camera Space via Morphable Object Priors (ECCV 2026) 
 
 Dense 3-D correspondence on household objects: the HouseCorr3D dataset, the
 benchmark, and the methods evaluated on it. Everything is driven by the `o3b`
@@ -163,5 +163,5 @@ ablation map, and publishing checkpoints.
 
 ## License
 
-This project is released under the [License](https://github.com/GenIntel/HouseCorr3D/blob/main/LICENSE)
+This project is released under the [License](LICENSE)
 (Creative Commons Attribution 4.0 International).
