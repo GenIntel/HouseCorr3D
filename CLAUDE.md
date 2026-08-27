@@ -53,6 +53,12 @@ o3b dataset viz -d hc3d_frame_object_test_pair  # viser 3-D pair browser
 o3b dataset viz -d hc3d_frame_object_train_1k_cat_sharded -p slurm_lmbl40 --remote
 o3b dataset viz -d hc3d_object --port 8090   # pin the viser port (local or --remote side)
 
+# Browse a sharded dataset straight from the Hub: --use-huggingface overrides the
+# config's use_huggingface, so a cache missing under <path_preprocess>/sharded/ is
+# downloaded instead of built (--no-use-huggingface forces the local build).
+# Only sharded configs have a hub copy; on one without sharded_name it warns.
+o3b dataset viz -d hc3d_frame_object_test_pair_cat_sharded -c backpack --use-huggingface
+
 # Copy a built sharded cache between platforms (streamed through this machine —
 # neither cluster can ssh to the other; see third_party/o3b/src/o3b/dataset/sync.py)
 o3b dataset sync-shard -d hc3d_frame_object_train_cat_sharded -s slurm -t slurm_jupiter
@@ -116,10 +122,10 @@ pytest tests/test_densematcher_features.py  # single test file
 
 | Package | Location | Entry point |
 |---------|----------|-------------|
-| `o3b`   | `third_party/o3b/src/o3b/` | `o3b` CLI |
-| `housecorr3dv2` | `src/housecorr3dv2/` | `hc3d` CLI |
+| `o3b`   | `third_party/o3b/src/o3b/` | `o3b` CLI (and `od3d_dataset`) |
+| `housecorr3dv2` | `src/housecorr3dv2/` | none — no console script; reached through `o3b` |
 
-`housecorr3dv2` adds the HouseCorr3D methods (`method/`) and benchmark/ablation configs (`src/configs/`) on top of `o3b`. Almost all active development happens inside `third_party/o3b/`.
+`housecorr3dv2` adds the HouseCorr3D methods (`method/`) and benchmark/ablation configs (`src/configs/`) on top of `o3b`. It declares no `[project.scripts]`: everything is driven by the `o3b` CLI, which picks the methods up through the `o3b.methods` entry points below. Almost all active development happens inside `third_party/o3b/`.
 
 The dependency runs one way: **`o3b` imports nothing from `housecorr3dv2`.** `o3b.run` finds a method by `class_name` through the `o3b.methods` entry-point group declared in the superproject's `pyproject.toml` (see `o3b/method/method.py`); the registry plumbing lives in `o3b`, the concrete methods in `housecorr3dv2`. Consequences:
 

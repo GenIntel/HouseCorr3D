@@ -5,12 +5,31 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "housecorr3dv2"
 version = "0.1.0"
-requires-python = ">=3.8"
+requires-python = ">=3.10"   # o3b requires >=3.10 and this package needs o3b
 dependencies = [
+    # Comes from the git submodule under third_party/o3b, not from PyPI (the
+    # name is unregistered there). Install it first, editable, as the README /
+    # CLAUDE.md say; pip then sees the requirement already satisfied. Declared
+    # so installing in the wrong order fails here rather than as an ImportError
+    # at `build_method` time.
+    "o3b",
     "torch>=2.0",
+    "numpy",
+    "scipy",
+    "tqdm",
+    "scikit-learn",       # housecorr3dv2.method.functional_maps
+    "potpourri3d",        # housecorr3dv2.method.functional_maps
+    "robust-laplacian",   # housecorr3dv2.method.functional_maps
+    "torchvision",
+    "wandb",
     "PyYAML>=6.0",
     "omegaconf",
 ]
+
+# Not declared, deliberately: the per-method solver backends each method imports
+# lazily inside its own code path — gurobipy and geco (GeCoMethod), sm_gco
+# (MRF3DTopoMethod), magicpony (MagicPonyMethod), igl. A run only needs the ones
+# for the methods it builds, and none is resolvable from PyPI alone.
 
 
 # o3b discovers methods through this entry-point group, so nothing in o3b needs
