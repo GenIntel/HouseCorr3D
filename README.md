@@ -15,8 +15,8 @@ the methods and the benchmark configs on top of it.
 ## Setup
 
 ```bash
-git clone --recurse-submodules git@github.com:GenIntel/housecorr3d.git
-cd housecorr3d
+git clone --recurse-submodules git@github.com:GenIntel/housecorr3dv2.git
+cd housecorr3dv2
 bash third_party/o3b/setup/setup_local.sh --deps morpheus
 source venv/bin/activate
 ```
