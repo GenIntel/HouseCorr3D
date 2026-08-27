@@ -1,4 +1,4 @@
-# HouseCorr3D
+# Category-Level 3D Correspondence in Camera Space via Morphable Object Priors
 
 Dense 3-D correspondence on household objects: the HouseCorr3D dataset, the
 benchmark, and the methods evaluated on it. Everything is driven by the `o3b`
@@ -7,6 +7,8 @@ the methods and the benchmark configs on top of it.
 
 | | |
 |---|---|
+| **Project page** | [genintel.github.io/HouseCorr3D](https://genintel.github.io/HouseCorr3D/) |
+| **Paper** | [arXiv:2605.28257](https://arxiv.org/abs/2605.28257) |
 | **Dataset** (sharded caches) | [`GenIntelLab/HouseCorr3D`](https://huggingface.co/datasets/GenIntelLab/HouseCorr3D) |
 | **Checkpoints** | [`GenIntelLab/HouseCorr3D`](https://huggingface.co/GenIntelLab/HouseCorr3D) (model repo) |
 
@@ -145,8 +147,21 @@ The same `-b`/`-a` line collects and plots the results
 → [DOCS/bench.md](DOCS/bench.md) for the other benchmarks and methods, the full
 ablation map, and publishing checkpoints.
 
-## Tests
+## Citation
 
-```bash
-pytest tests/
+```bibtex
+@misc{sommer2026categorylevel3dcorrespondencecamera,
+      title={Category-Level 3D Correspondence in Camera Space via Morphable Object Priors}, 
+      author={Leonhard Sommer and Artur Jesslen and Basavaraj Sunagad and Adam Kortylewski},
+      year={2026},
+      eprint={2605.28257},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2605.28257}, 
+}
 ```
+
+## License
+
+This project is released under the [License](https://github.com/GenIntel/HouseCorr3D/blob/main/LICENSE)
+(Creative Commons Attribution 4.0 International).
