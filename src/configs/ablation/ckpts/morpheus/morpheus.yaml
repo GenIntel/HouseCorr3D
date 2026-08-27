@@ -13,6 +13,23 @@
 # Usage:
 #   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
 #                 -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheusv2.yaml
+#
+# The paths below only exist on the platform the sweep ran on. To bring them to
+# this machine (into ${platform.path_exps} as the *local* platform resolves it,
+# which is where a `bench run` without -p then finds them), and to publish them:
+#   o3b bench rsync     -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#                       -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+#   o3b bench hf-upload -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#                       -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+# ckpts/morpheus/morpheus_hf.yaml is the same selection read back off the Hub.
+
+# ── where `o3b bench hf-upload` publishes these ───────────────────────────────
+# One file per category at <prefix>/<category>/<basename>, in the *model* repo
+# of that name (the dataset repo GenIntelLab/HouseCorr3D holding the sharded
+# caches is a separate namespace on the Hub, so the two never collide).
+checkpoints_huggingface:
+  repo_id: GenIntelLab/HouseCorr3D
+  prefix: morpheus
 
 method:
   checkpoints_cats:

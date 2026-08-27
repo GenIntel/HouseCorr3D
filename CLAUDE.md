@@ -75,7 +75,33 @@ o3b dataset tform -d hc3d_object
 ```bash
 o3b bench run  -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
 o3b bench rrun -p slurm_lmbl40 -b hc3d_crsp3d_object_pair_nn -a category/housecorr3d_5
+
+# Move the checkpoint each run loads. Neither takes a path: both resolve the same
+# config `bench run` would with these -b/-a/-p and read method.checkpoints_cats out
+# of it, restricted to the categories the run evaluates (see o3b/checkpoints.py).
+# rsync resolves the run twice — once per platform — so ${platform.path_exps}
+# differs and the copy lands where a local `bench run` looks for it.
+o3b bench rsync     -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+  -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+o3b bench hf-upload -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+  -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+o3b bench rsync -p slurm_lmbl40_morpheus -t scratch -b … -n   # other target, preview
+
+# Evaluate against the published checkpoints — the ckpts/*_hf.yaml ablations point
+# checkpoints_cats at hf:// URLs, downloaded and cached on first use, so this needs
+# neither the cluster nor a prior rsync.
+o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
+  -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,category/housecorr3d
 ```
+
+`hf-upload` publishes one file per category at `<prefix>/<category>/<basename>` in
+the **model** repo named by `checkpoints_huggingface.repo_id`
+(`GenIntelLab/HouseCorr3D`). Model and dataset repos are separate namespaces on the
+Hub, so this coexists with the *dataset* repo of the same name that `o3b dataset
+hf-upload` writes the sharded caches into. A checkpoint still on the cluster is
+fetched to `-t` first, so running `rsync` beforehand is an optimisation, not a
+prerequisite. `checkpoints_glob` (magicpony) says the checkpoint is the sibling
+files matching a pattern rather than the path `checkpoints_cats` names.
 
 ### Tests
 

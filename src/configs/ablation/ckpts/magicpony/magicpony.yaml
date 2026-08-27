@@ -7,6 +7,18 @@
 # Usage:
 #   o3b bench run -b hc3d_crsp3d_frame_object_pair_nn \
 #                 -a method/frame_object/magicpony.yaml,ckpts/magicpony/magicpony.yaml
+#
+# To copy these off the cluster / publish them (o3b bench rsync | hf-upload):
+
+# ── what is actually the checkpoint here ─────────────────────────────────────
+# The nemo.ckpt named below is a convention, not a file — magicpony's own loader
+# globs the run directory. So `o3b bench rsync` / `hf-upload` move the *.pth
+# siblings instead of it; without this they would fail on a path nothing wrote.
+checkpoints_glob: "*.pth"
+
+checkpoints_huggingface:
+  repo_id: GenIntelLab/HouseCorr3D
+  prefix: magicpony
 
 method:
   checkpoints_cats:

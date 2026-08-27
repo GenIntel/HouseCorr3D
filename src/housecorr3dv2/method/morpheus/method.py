@@ -306,6 +306,7 @@ class MorpheusMethod(Method):
         """
         from pathlib import Path
         from collections import OrderedDict
+        from o3b.checkpoints import is_hf_checkpoint, resolve_checkpoint
         from o3b.model.sequential.model import SequentialModel
 
         for cat, fpath in checkpoints_cats.items():
@@ -313,14 +314,21 @@ class MorpheusMethod(Method):
                 continue
             if not fpath:
                 continue
-            p = Path(str(fpath))
+            # an hf:// value (ckpts/*_hf.yaml) is downloaded and cached here;
+            # a filesystem path comes back unchanged
+            if is_hf_checkpoint(fpath):
+                logger.info(f"MorpheusMethod: fetching checkpoint for '{cat}' from {fpath}")
+            p = Path(resolve_checkpoint(fpath))
             if not p.exists():
                 raise FileNotFoundError(
                     f"MorpheusMethod: checkpoint not found for '{cat}': {fpath}\n"
                     f"The path is built from the ckpts/ ablation's run name, which "
                     f"must be the name of the bench run that trained this category "
                     f"(that run wrote its checkpoints to "
-                    f"${{platform.path_exps}}/<its own run name>/morpheus.ckpt)."
+                    f"${{platform.path_exps}}/<its own run name>/morpheus.ckpt). "
+                    f"To use the published checkpoints instead of a local sweep, "
+                    f"swap the ckpts/ ablation for its _hf variant, or fetch them "
+                    f"with `o3b bench rsync`."
                 )
             try:
                 ckpt = torch.load(str(p), map_location="cpu", weights_only=False)

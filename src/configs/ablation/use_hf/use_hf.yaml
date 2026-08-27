@@ -1,0 +1,28 @@
+# Take every sharded cache this run needs from the HuggingFace Hub instead of
+# building it from the raw data.
+#
+#   o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
+#     -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,use_hf,category/housecorr3d
+#
+# use_huggingface is a *fallback*, not a switch: _setup_sharded looks at
+# <path_preprocess>/sharded/<sharded_name> first and only reaches for the hub
+# when that directory is missing (o3b/dataset/dataset.py). So on a platform that
+# already holds the caches this ablation changes nothing, and on a fresh machine
+# — no index.db / frames.db, no ROPE / SOPE — the same run works anyway.
+# Downloads land in the platform's path_hf_datasets_cache, ~2 GB per test
+# category, so prefer a persistent path over node-local /tmp for a big sweep.
+#
+# GenIntelLab/HouseCorr3D carries all 50 housecorr3d categories of both caches:
+#   eval  → hc3d_frame_object_test_n1000_b100_r512_mmc16_c${category}
+#   train → hc3d_frame_object_train_n50000_b100_r512_mmc16_c${category}
+
+# eval dataset — the benchmark's `defaults: - dataset:` entry
+dataset:
+  use_huggingface: true
+
+# training dataset — the method builds it lazily from this block by
+# dataset_name, so the flag belongs here and not in the config it names
+method:
+  train:
+    dataset_train:
+      use_huggingface: true

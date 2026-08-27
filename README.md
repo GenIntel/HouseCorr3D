@@ -120,8 +120,12 @@ skipped, and one that exists but differs is left alone unless `--override`.
 ### Publish a sharded cache on the HuggingFace Hub
 
 Instead of moving shards from cluster to cluster, push them once to the repo the
-dataset config names in `huggingface_name`. That name interpolates `${category}`,
-so each category gets its own repo — a consumer pulls only the category it needs:
+dataset config names in `huggingface_name`. Every hc3d cache goes into the one
+repo [`GenIntelLab/HouseCorr3D`](https://huggingface.co/datasets/GenIntelLab/HouseCorr3D)
+and is told apart by `huggingface_config_name` — what the Hub UI calls a
+*subset*. That name mirrors `${sharded_name}`, which interpolates `${category}`,
+so there is one subset per split-variant and category and a consumer pulls only
+the subset it needs:
 
 ```bash
 o3b dataset hf-upload -d hc3d_frame_object_test_pair_cat_sharded --override -p slurm_lmbl40 --remote -a "-c backpack"
@@ -130,30 +134,36 @@ o3b dataset hf-upload -d hc3d_frame_object_test_real_pair_cat_sharded -p slurm_l
 ```
 
 `--remote` submits the upload as an sbatch job on the platform holding the shards
-(`-a` one job, and one repo, per category), `-n` previews path/size/target URL, and `--override`
-replaces a config already in the repo — dropping shards the rebuilt cache no
-longer has. New repos are created private; `--public` makes them public. The
-token comes from `credentials.huggingface.token` in the platform config and is
-exported into remote jobs as `HF_TOKEN`. Every upload prints the account and
-token role it is acting as, because that credential overrides any
-`huggingface-cli login` on the machine.
+(`-a` one job, and one subset, per category), `-n` previews path/size/target URL,
+and `--override` replaces a subset already in the repo — dropping shards the
+rebuilt cache no longer has. Without it, a subset that is already there is left
+alone, so a re-run picks up where an interrupted one stopped. Because the subsets
+share a single repo, every per-category job commits to that same repo: the Hub
+allows 128 repository commits per hour and each category costs ~2, so a
+50-category sweep is about the ceiling — split larger ones into waves. A new repo
+is created private; `--public` makes it public. The token comes from
+`credentials.huggingface.token` in the platform config and is exported into
+remote jobs as `HF_TOKEN`. Every upload prints the account and token role it is
+acting as, because that credential overrides any `huggingface-cli login` on the
+machine.
 
 **The cache is converted to Parquet on the way up.** The local cache is
 `save_to_disk` output (`.arrow` + `state.json`), which the Hub cannot serve: a
 repo holding it has no dataset viewer and no Croissant metadata. `hf-upload`
 therefore pushes through `Dataset.push_to_hub`, which writes Parquet shards and
 maintains the README `configs:` block both features are built from. Each cache
-becomes one *config* named after its `sharded_name` — so caches differing only in
-shard parameters (item cap, shard size, resolution, mesh type) coexist in one
-category's repo — and the deduplicated mesh sidecar becomes a `<name>_meshes`
-config beside it. The round-trip is lossless (same Arrow schema, same nested
-tensor records); the viewer shows rows, columns and schema, but the tensor blobs
-render as truncated binary rather than image previews, since the codec stores
-zstd-compressed bytes rather than `datasets` `Image` features.
+becomes one config named after its `sharded_name` — which carries the shard
+parameters too (item cap, shard size, resolution, mesh type), so caches differing
+only in those sit side by side in the repo instead of overwriting one another —
+and a cache with a mesh modality gets its deduplicated sidecar as a second,
+`<name>_meshes` config beside it. The round-trip is lossless (same Arrow schema,
+same nested tensor records); the viewer shows rows, columns and schema, but the
+tensor blobs render as truncated binary rather than image previews, since the
+codec stores zstd-compressed bytes rather than `datasets` `Image` features.
 
 Setting `use_huggingface: true` in the dataset config flips the *loading* side:
 `o3b dataset init` / `viz` / a benchmark run then `load_dataset`s
-`<huggingface_name>` config `<sharded_name>` (into the `datasets` cache, i.e.
+`<huggingface_name>` subset `<huggingface_config_name>` (into the `datasets` cache, i.e.
 `HF_DATASETS_CACHE` / the platform's `path_hf_datasets_cache`) instead of building
 the cache from raw data. Nothing else changes downstream — items decode exactly as
 they do from a local build — a machine that already has
@@ -190,6 +200,45 @@ The same flag works on the interactive shell:
 ```bash
 o3b platform runi -p slurm_jupiter_morpheus --pull
 ```
+
+### HouseCorr3D benchmark: the Morpheus sweeps
+
+One job per category (`category/housecorr3d` = all 50, `category/housecorr3d_5` =
+the 5 the real/ROPE data annotates). Adding `use_hf` to the combo sets
+`use_huggingface: true` on both the eval and the training dataset, so a platform
+without the sharded caches on disk pulls them from
+[`GenIntelLab/HouseCorr3D`](https://huggingface.co/datasets/GenIntelLab/HouseCorr3D)
+instead of needing the index and the raw ROPE/SOPE data. Where the caches are
+already there it changes nothing — the local directory always wins.
+
+Train from scratch, then evaluate (no `ckpts/`, so each job runs its own training
+pass and writes `morpheus.ckpt` into its run directory):
+
+```bash
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,use_hf,category/housecorr3d
+```
+
+Evaluate the trained checkpoints — `ckpts/morpheus/morpheus.yaml` maps each
+category to the run that trained it, and training is skipped when the checkpoint
+is already at `train.epochs`:
+
+```bash
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,use_hf,category/housecorr3d
+```
+
+Same checkpoints against the real (ROPE) test pairs: `morpheus/dataset/hc3d_real`
+swaps only the eval dataset for `hc3d_frame_object_test_real_pair_cat_sharded`,
+so training stays synthetic and the sweep narrows to the 5 annotated categories:
+
+```bash
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,category/housecorr3d_5
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,use_hf,category/housecorr3d_5
+```
+
+`bench fetch` / `bench viz` take the same `-b` / `-a` pair to collect the runs'
+metrics into `tables/` and to browse their qualitative renders.
 
 ### Sync offline W&B runs
 
