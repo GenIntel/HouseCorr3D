@@ -85,21 +85,29 @@ back to localhost, `--pull` refreshes the remote checkout first.
 ## Dataset
 
 The sharded caches are published, so nothing has to be downloaded or built
-first — these three open a viser browser on data pulled straight from the Hub:
+first — each of these opens a viser browser on data pulled straight from the Hub.
+
+**Test pairs** — the benchmark's eval set: pairs of frame objects of the same
+category from the synthetic (SOPE) test split.
 
 ```bash
 o3b dataset viz -d hc3d_frame_object_test_pair_cat_sharded --use-huggingface -c backpack
-o3b dataset viz -d hc3d_frame_object_test_real_pair_cat_sharded --use-huggingface -c backpack
-o3b dataset viz -d hc3d_frame_object_train_cat_sharded --use-huggingface -c backpack
 ```
 
-1. **test pairs** — the benchmark's eval set: pairs of frame objects of the same
-   category from the synthetic (SOPE) test split.
-2. **real test pairs** — the same from the real (ROPE) recordings, which are
-   annotated for 5 categories (`bread`, `facial_cream`, `hair_dryer`,
-   `handbag`, `tooth_brush`).
-3. **train** — single frame objects from the synthetic train split, what the
-   methods train on.
+**Real test pairs** — the same from the real (ROPE) recordings, which are
+annotated for 5 categories (`bread`, `facial_cream`, `hair_dryer`, `handbag`,
+`tooth_brush`).
+
+```bash
+o3b dataset viz -d hc3d_frame_object_test_real_pair_cat_sharded --use-huggingface -c backpack
+```
+
+**Train** — single frame objects from the synthetic train split, what the
+methods train on.
+
+```bash
+o3b dataset viz -d hc3d_frame_object_train_cat_sharded --use-huggingface -c backpack
+```
 
 `-c <category>` picks the category, which is part of the cache name, so exactly
 that subset is fetched. `--use-huggingface` is a *fallback*, not a switch: a
@@ -112,18 +120,22 @@ datasets, the step-by-step build of the sharded HouseCorr3D frame-object caches
 
 ## Benchmark
 
+**Train from scratch, then evaluate** — one job per category, datasets from the Hub.
+
 ```bash
-# train from scratch, then evaluate — one job per category, datasets from the Hub
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
-  -a method/frame_object/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,morpheus/dataset/use_hf,category/housecorr3d
+```
 
-# evaluate the published checkpoints instead (no training, no run directories)
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
-  -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/use_hf,category/housecorr3d
+**Evaluate the published checkpoints instead** — no training, no run directories.
 
-# evaluate on the real (ROPE) test pairs, using the checkpoints on the cluster
-o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn \
-  -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,morpheus/dataset/use_hf,category/housecorr3d_5
+```bash
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus_hf.yaml,morpheus/dataset/use_hf,category/housecorr3d
+```
+
+**Evaluate on the real (ROPE) test pairs**, using the checkpoints on the cluster.
+
+```bash
+o3b bench rrun -p slurm_lmbl40_morpheus -b hc3d_crsp3d_frame_object_pair_nn -a method/frame_object/morpheus.yaml,ckpts/morpheus/morpheus.yaml,morpheus/dataset/hc3d_real/hc3d_real.yaml,morpheus/dataset/use_hf,category/housecorr3d_5
 ```
 
 Each `-a` entry is an ablation merged on top of the benchmark config; a
