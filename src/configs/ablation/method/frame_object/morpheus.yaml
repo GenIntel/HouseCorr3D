@@ -298,7 +298,7 @@ method:
       warmup: 100
       lr_min: 1.0e-4
       kwargs:
-        lr: 1.0e-3
+        lr: 5.0e-4
         weight_decay: 0.0
         betas:
           - 0.9
