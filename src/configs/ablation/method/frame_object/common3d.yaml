@@ -200,14 +200,3 @@ method:
         milestones:
           - 400
           - 600
-    transform:
-      class_name: SequentialTransform
-      transforms:
-        - class_name: RandomCenterZoom3D
-          H: 512
-          W: 512
-          scale_min: 0.8
-          scale_max: 1.2
-          scale_selection: shorter
-          scale_with_mask: 1
-        - class_name: RGB_Random
