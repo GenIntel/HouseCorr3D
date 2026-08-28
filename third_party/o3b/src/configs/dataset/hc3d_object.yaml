@@ -1,0 +1,86 @@
+defaults:
+  - hc3d
+  - _self_
+
+item_type: object # frame, object, scene, frame_object, scene_object
+
+object_modalities:
+  - mesh
+  - obj_ncds0c_tform4x4_obj
+  - obj_kpts3d
+  - obj_syms
+  - category
+  - verts3d
+  - verts3d_feats
+
+
+categories:
+  # - backpack
+  # - book
+  # - bottle
+  # - box
+  # - bread
+  # - coconut
+  # - conch
+  # - corn
+  # - dinosaur
+  # - dish
+  # - doll
+  # - egg
+  # - eraser
+  # - facial_cream
+  # - flower_pot
+  # - glasses_case
+  # - hair_dryer
+  # - hamburger
+  # - handbag
+  # - hand_cream
+  # - knife
+  # - lemon
+  # - light
+  # - lotus_root
+  # - mango
+  # - mangosteen
+  # - medicine_bottle
+  # - mouse
+  # - mug
+  # - orange
+  # - pillow
+  # - pomegranate
+  # - power_strip
+  # - remote_control
+  # - sausage
+  # - shampoo
+  # - shoe
+  # - shrimp
+  # - teapot
+  # - tooth_brush
+  # - tooth_paste
+  # - toy_animals
+  # - toy_boat
+  # - toy_bus
+  # - toy_car
+  # - toy_motorcycle
+  # - toy_plane
+  # - toy_train
+  # - toy_truck
+  # - wallet
+
+#mesh_type: "mc16_vuni4_r256_fdinov2s"
+#mesh_type: "mc16_vuni4_r256_fdm"    # DenseMatcher (SDDINO, 768-dim) — set checkpoint paths in configs/model/dm.yaml first
+#mesh_type: "mc16_vuni4_r256_fdmmv"
+
+# mesh_type: "mc16"
+#mesh_type: "mc16_vuni4_r256_fdinov2s" 
+#mesh_type: "mc16_vuni100_r256_fdm"
+
+# o3b dataset fetch -d hc3d_object  
+# o3b dataset index -d hc3d_object
+# o3b dataset viz -d hc3d_object
+
+
+# o3b dataset fetch -d hc3d_object -p slurm  
+# o3b dataset index -d hc3d_object -p slurm
+# o3b dataset viz -d hc3d_object -p slurm
+
+# VIZ_DIR=./tmp/dm_viz o3b dataset viz -d hc3d_object

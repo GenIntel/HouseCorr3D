@@ -1,0 +1,45 @@
+# o3b dataset fetch -d dm
+# o3b dataset index -d dm
+# o3b dataset viz   -d dm
+
+# o3b dataset fetch -d dm -p slurm
+# o3b dataset index -d dm -p slurm
+# o3b dataset viz   -d dm -p slurm
+
+class_name: DenseMatcher
+
+path_datasets_raw: /data/lmbraid19/sommerl/datasets
+path_datasets_preprocess: /data/lmbraid19/sommerl/datasets
+
+path_raw: ${path_datasets_raw}/DenseMatcher
+path_preprocess: ${path_datasets_preprocess}/DenseMatcher_Preprocess
+
+item_type: object_pair
+
+# filter_has_kpts: true
+
+object_modalities:
+  - mesh
+  - obj_ncds0c_tform4x4_obj
+  - obj_kpts3d
+  - obj_verts_part_id
+  - category
+
+split: train
+scene_length: 16
+
+modalities:
+categories:
+subsets:           # null = all; e.g. [train] or [train, val] or [test]
+#subsets:
+#  - train
+filter_count_max: 10000
+
+extra:
+  image_size: [480, 640]
+
+obj_gl_tform4x4_obj_raw:  
+  - [ 0.00000,  0.00000,  1.00000,  0.00000]
+  - [ 0.00000,  1.00000,  0.00000,  0.00000]
+  - [-1.00000, -0.00000, -0.00000,  0.00000]
+  - [ 0.00000,  0.00000,  0.00000,  1.00000]

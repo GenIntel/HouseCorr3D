@@ -4,12 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Setup
 
-Clone with submodules (o3b and od3d live under `third_party/`):
+The repo has no submodules — `o3b` is vendored under `third_party/o3b`, and
+`od3d` is cloned on demand by the magicpony dep group (see `setup_slurm.sh`):
 
 ```bash
-git clone --recurse-submodules git@github.com:GenIntel/housecorr3d.git
-# or, after cloning without submodules:
-git submodule update --init --recursive
+git clone git@github.com:GenIntel/housecorr3d.git
 ```
 
 Install both packages in editable mode (the virtual env is in `venv/`):

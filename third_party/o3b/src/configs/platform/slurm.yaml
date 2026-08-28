@@ -1,0 +1,162 @@
+defaults:
+  - default
+  - _self_
+  - optional override custom@: slurm_custom
+
+ssh: slurm
+
+# the LMB nodes have no direct route to the internet; everything outbound
+# (github, pypi, huggingface) goes through this proxy. Empty on platforms that
+# route directly -- see slurm_jupiter.yaml.
+http_proxy: http://tfproxy.informatik.intra.uni-freiburg.de:8080
+
+restart_upon_fail: True
+
+# `restart_upon_fail` (--requeue) only covers node failure and preemption. A GPU
+# that throws an uncorrectable ECC error mid-run instead fails the job like any
+# ordinary error, and the node keeps failing every job it is handed until an
+# admin resets it — which is how `nodes_exclude` below accumulated its entries by
+# hand. With this on, the job script greps its own slurm log for the hardware
+# faults in cli._GPU_FAULT_PATTERNS and, on a match, retries itself with the
+# allocation's nodes added to the job's exclude list (see cli._make_sbatch_script).
+#
+# The retry is `scontrol requeue` of the same job id, not a fresh sbatch: these
+# partitions carry `AllocNodes=kis3bat[1-4]`, so sbatch from a compute node dies
+# with "Batch job submission failed: Access/permission denied". It therefore
+# implies --requeue whether or not `restart_upon_fail` is set.
+resubmit_on_gpu_error: True
+resubmit_max_attempts: 3      # counts the first attempt, so 3 = at most 2 retries
+resubmit_exclude_node: True   # false = retry anywhere, including the faulty node
+# Replaces the default pattern list (ERE, matched against the log tail). Keep any
+# addition specific to a *hardware* fault: a pattern that also matches a bug in
+# the run spends the whole retry budget on something that can never succeed.
+# resubmit_error_patterns:
+#   - "uncorrectable ECC error"
+#   - "CUDA error: an illegal memory access"
+
+branch: main
+pull: True
+pull_submodules: True
+
+setup: False
+use_conda: True
+deps:
+  #- diff3f
+  #- genpose2
+  #- geco
+  #- mrf3dtopo
+  # creates venv_py310_cu124_torch26_densematcher and installs deps there
+
+path_ws: /work/dlclarge1/sommerl-od3d
+
+path_cuda: /usr/local/cuda-12.4
+path_datasets_raw: /work/dlclarge1/sommerl-od3d/datasets # sshfs maythux@192.168.xx.xx:/home/maythuxServ/Mounted ~/remoteDir
+path_datasets_preprocess: /work/dlclarge1/sommerl-od3d/datasets # for student: /misc/student/srinivap/datasets_preprocess
+# the data is already here — nothing to sshfs-mount when running on the cluster
+path_datasets_sshfs: ${.path_datasets_raw}
+
+# Everything HuggingFace writes goes under ~/.cache/huggingface by default,
+# which exceeds the home quota on the cluster (50gb soft / 75gb hard). Exported
+# as HF_HOME by the job preamble, which covers both halves at once: the
+# `datasets` Arrow build cache (hub/ is what actually fills up — a
+# `use_huggingface: true` run pulls ~2 gb of parquet per test category) and the
+# xet cache. The final shards are still written via save_to_disk to
+# path_datasets_preprocess.
+#
+# Deliberately on /work rather than node-local /tmp: the hub cache is
+# content-addressed and lock-protected, so concurrent per-category jobs share it
+# safely, and /tmp would re-download every category on every job.
+path_hf_home: ${.path_ws}/hf
+
+partition:  alldlc_gpu-rtx2080 # lmb_gpu-rtx2080 # lmb_gpu-teslaP100 lmb_gpu-1080ti, lmb_gpu-rtx2080, testdlc_gpu-rtx2080, alldlc_gpu-rtx3080, alldlc_gpu-rtx2080, lmbdlc_gpu-rtx2080
+
+# 1. lmb_gpu-rtx2080 : usually empty, only 3 slots
+# 2. lmbdlc_gpu-rtx2080 : often pending (but eventually it will work)
+# 3. alldlc_gpu-rtx3080 : usually empty (actually not anymore), but fewer gb?
+# 4. alldlc_gpu-rtx2080 : biggest cluster
+# 5. tflmb_gpu-rtx3090: lmb gpu (debugging)
+# 6. tflmb_gpu-1080ti: lmb gpu (debugging)
+# tflmb_gpu-rtx3090
+# tflmb_gpu-1080ti
+
+# lmb_gpu-teslaP100 : error: No Kernel Image is available
+# lmbdlc_gpu-rtx2080: problem: long waiting queue,
+username: sommerl
+
+# Exported by the job preamble (MP_START_METHOD / MP_SHARING_STRATEGY) and
+# applied at `import o3b` — see o3b/dataloading.py. Empty/absent = torch default.
+mp_start_method: "fork" # "fork" "spawn" "forkserver"
+mp_sharing_strategy: "file_system" # "file_descriptor" "file_system"
+# file_descriptor is the torch default but doesnt work on slurm: it passes one
+# fd per shared tensor and the compute nodes' soft RLIMIT_NOFILE is 1024
+# (propagated from the submit host), so DataLoader workers die mid-epoch with
+# "received 0 items of ancdata". file_system passes /dev/shm names instead
+# (/dev/shm is 851gb on dlc2gpu*, so the shm files are not a concern).
+#
+# file_system spawns torch/bin/torch_shm_manager, which is dynamically linked
+# and needs ${CONDA_PREFIX}/lib on LD_LIBRARY_PATH (libcupti.so.12) — the job
+# preamble exports it, but a bare `conda activate` does not, and the failure
+# reads "no response from torch_shm_manager", not a missing-library error.
+
+# `ulimit -n` for the job. "hard" = raise the soft limit to the hard one
+# (131072 on the compute nodes); a number sets it explicitly; absent leaves the
+# inherited 1024. Independent of mp_sharing_strategy — it also covers open
+# dataset shards, sockets and any library still using fd passing.
+nofile_limit: "hard"
+
+node_count: 1
+gpu_count_per_node: 1
+cpu_count_per_gpu: 8
+ram_per_cpu: "5gb"
+walltime: "24:00:00" #  "24:00:00"
+renderer: pytorch3d
+
+# NCCL environment for multi-GPU (torchrun) jobs — exported by the job preamble
+# (see cli._srun_env_lines).  NCCL's shared-memory transport is broken on these
+# nodes: it opens a garbage segment name and every collective dies with
+#   ncclOsShmOpen … Error while attaching to shared memory segment /dev/shm/nccl-<junk> (size 0)
+# → DistBackendError, then an illegal memory access.  Verified on dlc2gpu17
+# (NCCL 2.30.7+cuda12.9, /dev/shm itself healthy at 851G free), and it is the
+# same "shm problem, problem for ddp" the node list below records.
+#
+# Disabling SHM is NOT enough on its own, and the claim that "peer-to-peer stays
+# on" was wrong.  The l40s GPUs sit behind a PCIe host bridge, so every pair is
+# `NODE` in nvidia-smi topo -m, and NCCL's default P2P level does not cross
+# that — with SHM removed it has no local transport left and falls back to the
+# RoCE NIC (mlx5_0, 100 Gb/s) for *intra-node* collectives.  Measured on
+# dlc2gpu05 (4x L40S), all-reduce of 1.13 GiB = ViT-L/14's fp32 gradients:
+#
+#   NCCL_SHM_DISABLE=1                       NET/IB   519.6 ms   3.51 GB/s busbw
+#   NCCL_SHM_DISABLE=1 NCCL_P2P_LEVEL=SYS    P2P       83.7 ms  21.80 GB/s
+#   SHM allowed (no P2P level)               SHM       85.5 ms  21.33 GB/s
+#
+# P2P itself is available on every pair (nvidia-smi topo -p2p r is all OK), it
+# just is not selected by default.  Forcing the level therefore recovers the
+# 6.2x without re-enabling the broken SHM path — which matters because the SHM
+# breakage is node-specific (the same probe crashed on dlc2gpu31 and ran fine
+# on dlc2gpu05), so relying on SHM would reintroduce a per-node lottery.
+nccl_env:
+  NCCL_SHM_DISABLE: 1
+  #NCCL_P2P_LEVEL: SYS  # in practice this does not work on tf slurm
+
+# Free-form environment exported by the job preamble before anything else runs
+# (see cli._mp_env_from_cfg), for variables that are only read at process start.
+# Nothing is set by default — an empty block leaves the node's/torch's defaults,
+# which is not the same thing as setting them explicitly:
+#
+#   OMP_NUM_THREADS  unset on a single-GPU run means torch sizes its intra-op
+#                    pool from the *node's* core count, not from the job's
+#                    cpus-per-task, so every DataLoader worker oversubscribes.
+#                    Under torchrun it is not unset at all: torchrun defaults it
+#                    to 1 (with a warning) whenever the environment lacks it, so
+#                    a 1-GPU and a 4-GPU run of the same config do not agree on
+#                    it.  Set it here to take that difference out of the
+#                    multi-GPU scaling comparison — morpheus/omp_num_threads
+#                    ablates the value.
+env: {}
+
+nodes_exclude: dlc2gpu10 # ecc cudea error
+# dlc2gpu09,dlc2gpu10,dlc2gpu11,dlc2gpu01,dlc2gpu08  # shm problem, problem for ddp
+# dlc2gpu01 was suddenly having no space left on device problem
+# dlc2gpu08 sometimes had a problem after time (also dlc2gpu03, dlc2gpu13)
+# dlc2gpu12

@@ -7,7 +7,7 @@ name = "housecorr3dv2"
 version = "0.1.0"
 requires-python = ">=3.10"   # o3b requires >=3.10 and this package needs o3b
 dependencies = [
-    # Comes from the git submodule under third_party/o3b, not from PyPI (the
+    # Comes from the vendored copy under third_party/o3b, not from PyPI (the
     # name is unregistered there). Install it first, editable, as the README /
     # CLAUDE.md say; pip then sees the requirement already satisfied. Declared
     # so installing in the wrong order fails here rather than as an ImportError

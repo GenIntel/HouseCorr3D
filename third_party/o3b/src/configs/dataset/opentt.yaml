@@ -1,0 +1,35 @@
+# Extended OpenTTGames — table tennis event dataset
+#
+# o3b dataset fetch -d opentt
+# o3b dataset index -d opentt
+
+# o3b dataset preprocess -d opentt --annotate --override
+# o3b dataset preprocess -d opentt --remove # removes previous scores
+# o3b dataset preprocess -d opentt --model Qwen/Qwen3-VL-2B-Instruct --device cuda:0 --override
+
+# o3b dataset viz   -d opentt
+# o3b dataset viz   -d opentt --frames-per-scene 2
+
+# Qwen/Qwen3-VL-2B-Instruct
+class_name: OpenTT
+
+path_datasets_raw:        /data/lmbraid19/sommerl/datasets
+path_datasets_preprocess: /data/lmbraid19/sommerl/datasets
+
+path_raw:        ${path_datasets_raw}/OpenTT
+path_preprocess: ${path_datasets_preprocess}/OpenTT_Preprocess
+
+
+split: all   # train | test | all
+# note: the test videos do not show the scoreboard with numbers
+# note: actually just in the warmup phase they dont show it
+
+scene_length: 64   # number of frames per returned Scene clip
+# otherwise it is oto fiew 
+
+filter_count_max: 40
+filter_score_zero: true # drop clips whose middle frame has a known scoreboard with both scores == 0
+
+extra:
+  frame_stride: 16    # step between consecutive frames within a clip (120fps / 4 = 30 effective fps)
+  clip_stride: 512 # 1024    # step between clip start frames; default = scene_length * frame_stride

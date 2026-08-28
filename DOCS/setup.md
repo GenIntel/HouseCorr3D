@@ -18,17 +18,11 @@ below do.
 ## Local install from scratch
 
 ```bash
-git clone --recurse-submodules git@github.com:GenIntel/housecorr3d.git
+git clone git@github.com:GenIntel/housecorr3d.git
 cd housecorr3d
 bash third_party/o3b/setup/setup_local.sh --deps morpheus
 source venv/bin/activate
 o3b dataset viz -d hc3d_frame_object_test_pair_cat_sharded --use-huggingface -c backpack
-```
-
-If the clone was made without `--recurse-submodules`:
-
-```bash
-git submodule update --init --recursive
 ```
 
 `setup_local.sh` creates `venv/` next to the repo, installs torch and the
@@ -95,7 +89,7 @@ prerequisites below. It then, on the platform named by
 `third_party/o3b/src/configs/platform/slurm_lmbl40_morpheus.yaml`:
 
 1. clones (or pulls) the superproject from the HTTPS URL of your local `origin`
-   remote into `${path_ws}/<repo name>`, with submodules, authenticating through
+   remote into `${path_ws}/<repo name>`, authenticating through
    a credential helper backed by `credentials.github.token`;
 2. stages your gitignored `credentials/custom/*.yaml` into that checkout and
    writes `credentials.wandb.api_key` into the remote `~/.netrc` (which is what
@@ -187,7 +181,7 @@ weights:
 
 | Key | Required for | Not needed for |
 |-----|--------------|----------------|
-| `github.token` | `o3b platform setup` — cloning this repo and its submodules on a cluster, which has no ssh key of yours | anything local; the local setup falls back to whatever your git is already authenticated with |
+| `github.token` | `o3b platform setup` — cloning this repo on a cluster, which has no ssh key of yours | anything local; the local setup falls back to whatever your git is already authenticated with |
 | `huggingface.token` | `o3b dataset hf-upload`, `o3b bench hf-upload` (write role, GenIntelLab member) | *reading* the published caches and checkpoints — the dataset repo and the model repo `GenIntelLab/HouseCorr3D` are both public |
 | `wandb.api_key` | `o3b bench wbsync` on a cluster whose compute nodes cannot reach W&B (`wandb_mode: offline`) | a machine where `wandb login` has already written `~/.netrc` |
 | `opendatalab.*`, `kaggle.*` | downloading raw dataset archives from those hosts | any workflow running off the sharded Hub caches |
