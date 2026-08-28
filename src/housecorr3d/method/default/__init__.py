@@ -1,1 +1,1 @@
-from housecorr3dv2.method.default.method import DefaultMethod
+from housecorr3d.method.default.method import DefaultMethod

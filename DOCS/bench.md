@@ -208,7 +208,7 @@ pattern rather than the single path `checkpoints_cats` names.
 
 ## Adding a method
 
-1. Add a `@register_method("XMethod")` class under `src/housecorr3dv2/method/`.
+1. Add a `@register_method("XMethod")` class under `src/housecorr3d/method/`.
 2. Add the matching `o3b.methods` entry point in the superproject's
    `pyproject.toml`.
 3. `pip install -e .` — entry-point metadata is baked at install time, so

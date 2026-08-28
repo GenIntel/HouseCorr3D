@@ -2,7 +2,7 @@
 
 3D correspondence for household objects: the HouseCorr3D dataset, the
 benchmark, and the methods evaluated on it. Everything is driven by the `o3b`
-CLI, which is vendored at `third_party/o3b`; `src/housecorr3dv2/` adds
+CLI, which is vendored at `third_party/o3b`; `src/housecorr3d/` adds
 the methods and the benchmark configs on top of it.
 
 | | |
@@ -15,8 +15,8 @@ the methods and the benchmark configs on top of it.
 ## Setup
 
 ```bash
-git clone git@github.com:GenIntel/housecorr3dv2.git
-cd housecorr3dv2
+git clone git@github.com:GenIntel/housecorr3d.git
+cd housecorr3d
 bash third_party/o3b/setup/setup_local.sh --deps morpheus
 source venv/bin/activate
 ```

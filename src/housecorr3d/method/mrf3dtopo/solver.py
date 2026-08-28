@@ -12,7 +12,7 @@ from typing import Optional
 
 import numpy as np
 
-from housecorr3dv2.method.mesh_match_utils import orient_outward  # noqa: F401
+from housecorr3d.method.mesh_match_utils import orient_outward  # noqa: F401
 
 # string -> sm_gco.COST_MODE enum name
 COST_MODES = {

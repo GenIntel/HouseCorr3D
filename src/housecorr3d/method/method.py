@@ -3,7 +3,7 @@
 The registry plumbing (``Method``, ``MethodConfig``, ``register_method``,
 ``build_method``) lives in :mod:`o3b.method.method` — ``o3b`` ships no concrete
 methods and imports nothing from here.  This module re-exports it so the
-existing ``from housecorr3dv2.method.method import ...`` imports keep working,
+existing ``from housecorr3d.method.method import ...`` imports keep working,
 and declares where each HouseCorr3D method class lives.
 
 ``o3b`` finds those classes through the ``o3b.methods`` entry points in this
@@ -25,12 +25,12 @@ from o3b.method.method import (  # noqa: F401  (re-exported)
 
 # Keep in sync with [project.entry-points."o3b.methods"] in pyproject.toml.
 _CLASS_TO_MODULE: dict[str, str] = {
-    "DefaultMethod":        "housecorr3dv2.method.default.method",
-    "FunctionalMapsMethod": "housecorr3dv2.method.functional_maps.method",
-    "GeCoMethod":           "housecorr3dv2.method.geco.method",
-    "MagicPonyMethod":      "housecorr3dv2.method.magicpony.method",
-    "MorpheusMethod":       "housecorr3dv2.method.morpheus.method",
-    "MRF3DTopoMethod":      "housecorr3dv2.method.mrf3dtopo.method",
+    "DefaultMethod":        "housecorr3d.method.default.method",
+    "FunctionalMapsMethod": "housecorr3d.method.functional_maps.method",
+    "GeCoMethod":           "housecorr3d.method.geco.method",
+    "MagicPonyMethod":      "housecorr3d.method.magicpony.method",
+    "MorpheusMethod":       "housecorr3d.method.morpheus.method",
+    "MRF3DTopoMethod":      "housecorr3d.method.mrf3dtopo.method",
 }
 
 for _name, _module in _CLASS_TO_MODULE.items():

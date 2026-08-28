@@ -1412,7 +1412,7 @@ def _run_platform_setup(args):
         **env_layout["env_vars"],
         "DEPS_TAG":              deps_tag,
         "REPO_URL":        repo_url,   # superproject HTTPS URL, token-free
-        "REPO_NAME":       repo_name,  # derived from remote URL, e.g. HouseCorr3Dv2
+        "REPO_NAME":       repo_name,  # derived from remote URL, e.g. HouseCorr3D
         "GITHUB_TOKEN":    token,
         "BRANCH":          branch,
         "PULL":            "true" if pull else "false",

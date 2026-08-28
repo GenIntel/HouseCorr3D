@@ -6,7 +6,7 @@ from typing import Optional
 import numpy as np
 import torch
 
-from housecorr3dv2.method.method import Method, register_method
+from housecorr3d.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 
@@ -88,13 +88,13 @@ class FunctionalMapsMethod(Method):
         self.verbose = verbose
 
     def forward(self, batch, return_qualit: bool = False):
-        from housecorr3dv2.method.functional_maps.fm import (
+        from housecorr3d.method.functional_maps.fm import (
             compute_surface_map,
             fm_p2p_21,
             hungarian_assignment,
             hungarian_precise_assignment,
         )
-        from housecorr3dv2.method.mesh_match_utils import (
+        from housecorr3d.method.mesh_match_utils import (
             mean_by_index,
             normalize_mesh_to_range,
             weld_mesh,

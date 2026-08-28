@@ -3,7 +3,7 @@ requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "housecorr3dv2"
+name = "housecorr3d"
 version = "0.1.0"
 requires-python = ">=3.10"   # o3b requires >=3.10 and this package needs o3b
 dependencies = [
@@ -17,9 +17,9 @@ dependencies = [
     "numpy",
     "scipy",
     "tqdm",
-    "scikit-learn",       # housecorr3dv2.method.functional_maps
-    "potpourri3d",        # housecorr3dv2.method.functional_maps
-    "robust-laplacian",   # housecorr3dv2.method.functional_maps
+    "scikit-learn",       # housecorr3d.method.functional_maps
+    "potpourri3d",        # housecorr3d.method.functional_maps
+    "robust-laplacian",   # housecorr3d.method.functional_maps
     "torchvision",
     "wandb",
     "PyYAML>=6.0",
@@ -33,16 +33,16 @@ dependencies = [
 
 
 # o3b discovers methods through this entry-point group, so nothing in o3b needs
-# to import housecorr3dv2 (see o3b.method.method).  Values are lazy: the module
+# to import housecorr3d (see o3b.method.method).  Values are lazy: the module
 # is imported only when a run asks for that class_name.  Adding an entry here
 # requires a re-install (pip install -e .) before o3b can see it.
 [project.entry-points."o3b.methods"]
-DefaultMethod = "housecorr3dv2.method.default.method:DefaultMethod"
-FunctionalMapsMethod = "housecorr3dv2.method.functional_maps.method:FunctionalMapsMethod"
-GeCoMethod = "housecorr3dv2.method.geco.method:GeCoMethod"
-MagicPonyMethod = "housecorr3dv2.method.magicpony.method:MagicPonyMethod"
-MorpheusMethod = "housecorr3dv2.method.morpheus.method:MorpheusMethod"
-MRF3DTopoMethod = "housecorr3dv2.method.mrf3dtopo.method:MRF3DTopoMethod"
+DefaultMethod = "housecorr3d.method.default.method:DefaultMethod"
+FunctionalMapsMethod = "housecorr3d.method.functional_maps.method:FunctionalMapsMethod"
+GeCoMethod = "housecorr3d.method.geco.method:GeCoMethod"
+MagicPonyMethod = "housecorr3d.method.magicpony.method:MagicPonyMethod"
+MorpheusMethod = "housecorr3d.method.morpheus.method:MorpheusMethod"
+MRF3DTopoMethod = "housecorr3d.method.mrf3dtopo.method:MRF3DTopoMethod"
 
 [tool.setuptools.packages.find]
 where = ["src"]

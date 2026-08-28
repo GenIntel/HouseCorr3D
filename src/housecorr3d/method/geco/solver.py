@@ -7,7 +7,7 @@ from typing import Optional
 
 import numpy as np
 
-from housecorr3dv2.method.mesh_match_utils import (  # noqa: F401
+from housecorr3d.method.mesh_match_utils import (  # noqa: F401
     decimate_mesh,
     dedupe_point_map,
     feature_difference_matrix,

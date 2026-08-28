@@ -7,8 +7,8 @@ from typing import Optional, Tuple
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from housecorr3dv2.method.functional_maps.pyFM.mesh import TriMesh
-from housecorr3dv2.method.functional_maps.pyFM.functional import FunctionalMapping
+from housecorr3d.method.functional_maps.pyFM.mesh import TriMesh
+from housecorr3d.method.functional_maps.pyFM.functional import FunctionalMapping
 
 # tuned DenseMatcher reference weights; lower n_ev generally works better
 DEFAULT_FIT_PARAMS = {

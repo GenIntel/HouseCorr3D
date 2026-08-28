@@ -1,1 +1,1 @@
-from housecorr3dv2.method.genpose2.method import GenPose2Method
+from housecorr3d.method.genpose2.method import GenPose2Method

@@ -9,7 +9,7 @@ and make them discoverable in one of three ways:
    ``pyproject.toml``::
 
        [project.entry-points."o3b.methods"]
-       MorpheusMethod = "housecorr3dv2.method.morpheus.method:MorpheusMethod"
+       MorpheusMethod = "housecorr3d.method.morpheus.method:MorpheusMethod"
 
    ``build_method("MorpheusMethod")`` then imports that module on demand, with no
    import of the downstream package anywhere in ``o3b``.  Entry points are baked
@@ -21,7 +21,7 @@ and make them discoverable in one of three ways:
 
        method:
          class_name: MorpheusMethod
-         method_module: housecorr3dv2.method.morpheus.method
+         method_module: housecorr3d.method.morpheus.method
 
    Handy for a method that is not installed as an entry point (a scratch
    experiment, a stale editable install).

@@ -122,15 +122,15 @@ pytest tests/test_densematcher_features.py  # single test file
 | Package | Location | Entry point |
 |---------|----------|-------------|
 | `o3b`   | `third_party/o3b/src/o3b/` | `o3b` CLI (and `od3d_dataset`) |
-| `housecorr3dv2` | `src/housecorr3dv2/` | none — no console script; reached through `o3b` |
+| `housecorr3d` | `src/housecorr3d/` | none — no console script; reached through `o3b` |
 
-`housecorr3dv2` adds the HouseCorr3D methods (`method/`) and benchmark/ablation configs (`src/configs/`) on top of `o3b`. It declares no `[project.scripts]`: everything is driven by the `o3b` CLI, which picks the methods up through the `o3b.methods` entry points below. Almost all active development happens inside `third_party/o3b/`.
+`housecorr3d` adds the HouseCorr3D methods (`method/`) and benchmark/ablation configs (`src/configs/`) on top of `o3b`. It declares no `[project.scripts]`: everything is driven by the `o3b` CLI, which picks the methods up through the `o3b.methods` entry points below. Almost all active development happens inside `third_party/o3b/`.
 
-The dependency runs one way: **`o3b` imports nothing from `housecorr3dv2`.** `o3b.run` finds a method by `class_name` through the `o3b.methods` entry-point group declared in the superproject's `pyproject.toml` (see `o3b/method/method.py`); the registry plumbing lives in `o3b`, the concrete methods in `housecorr3dv2`. Consequences:
+The dependency runs one way: **`o3b` imports nothing from `housecorr3d`.** `o3b.run` finds a method by `class_name` through the `o3b.methods` entry-point group declared in the superproject's `pyproject.toml` (see `o3b/method/method.py`); the registry plumbing lives in `o3b`, the concrete methods in `housecorr3d`. Consequences:
 
 - **Adding a method** means adding a `@register_method("XMethod")` class *and* an `o3b.methods` entry point, then re-installing (`pip install -e .`) — entry-point metadata is baked at install time. `setup_slurm.sh` re-installs on every `o3b platform setup`, so clusters pick it up there.
 - Without the re-install, `build_method` raises "Unknown method" (it lists what it can see). A config can name the module directly as an escape hatch: `method: {class_name: XMethod, method_module: pkg.mod}`.
-- `housecorr3dv2.method.method` is a re-export shim of `o3b.method.method`, so the old `from housecorr3dv2.method.method import Method, register_method` imports still work.
+- `housecorr3d.method.method` is a re-export shim of `o3b.method.method`, so `from housecorr3d.method.method import Method, register_method` keeps working.
 
 ### o3b structure
 

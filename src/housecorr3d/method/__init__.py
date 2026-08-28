@@ -1,1 +1,1 @@
-from housecorr3dv2.method.method import MethodConfig, Method, register_method, build_method
+from housecorr3d.method.method import MethodConfig, Method, register_method, build_method

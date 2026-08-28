@@ -6,7 +6,7 @@ from typing import Optional
 import numpy as np
 import torch
 
-from housecorr3dv2.method.method import Method, register_method
+from housecorr3d.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 
@@ -105,14 +105,14 @@ class MRF3DTopoMethod(Method):
         self.verbose = verbose
 
     def forward(self, batch, return_qualit: bool = False):
-        from housecorr3dv2.method.mesh_match_utils import (
+        from housecorr3d.method.mesh_match_utils import (
             decimate_mesh,
             dedupe_point_map,
             feature_difference_matrix,
             mean_by_index,
             weld_mesh,
         )
-        from housecorr3dv2.method.mrf3dtopo.solver import compute_mrf_matching
+        from housecorr3d.method.mrf3dtopo.solver import compute_mrf_matching
 
         src_meshes = batch.src_meshes
         trgt_meshes = batch.trgt_meshes

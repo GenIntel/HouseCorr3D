@@ -5,9 +5,9 @@ Everything here installs the same two packages:
 | Package | Location | Role |
 |---------|----------|------|
 | `o3b` | `third_party/o3b/src/o3b/` | the `o3b` CLI, datasets, benchmark/platform plumbing |
-| `housecorr3dv2` | `src/housecorr3dv2/` | the HouseCorr3D methods and benchmark/ablation configs |
+| `housecorr3d` | `src/housecorr3d/` | the HouseCorr3D methods and benchmark/ablation configs |
 
-`housecorr3dv2` declares no console script — it is reached entirely through the
+`housecorr3d` declares no console script — it is reached entirely through the
 `o3b` CLI, which discovers its methods through the `o3b.methods` entry points in
 the superproject's `pyproject.toml`. Both packages therefore have to be
 installed (editable) into the same environment, which is what the setup scripts

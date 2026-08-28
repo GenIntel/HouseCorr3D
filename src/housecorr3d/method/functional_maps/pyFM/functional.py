@@ -7,12 +7,12 @@ from tqdm import tqdm
 import numpy as np
 import scipy.optimize
 from scipy.optimize import fmin, fmin_powell, fmin_cg, fmin_bfgs, fmin_ncg, fmin_tnc, fmin_cobyla, fmin_slsqp, fmin_l_bfgs_b, linear_sum_assignment
-from housecorr3dv2.method.functional_maps.pyFM.mesh import geometry
+from housecorr3d.method.functional_maps.pyFM.mesh import geometry
 
-import housecorr3dv2.method.functional_maps.pyFM.signatures as sg
-import housecorr3dv2.method.functional_maps.pyFM.optimize as opt_func
-import housecorr3dv2.method.functional_maps.pyFM.refine
-import housecorr3dv2.method.functional_maps.pyFM.spectral as spectral
+import housecorr3d.method.functional_maps.pyFM.signatures as sg
+import housecorr3d.method.functional_maps.pyFM.optimize as opt_func
+import housecorr3d.method.functional_maps.pyFM.refine
+import housecorr3d.method.functional_maps.pyFM.spectral as spectral
 def sigmoid(z):
     return 1/(1 + np.exp(-z))
 
@@ -579,7 +579,7 @@ class FunctionalMapping:
         if not self.fitted:
             raise ValueError("The Functional map must be fit before refining it")
 
-        self._FM_icp = housecorr3dv2.method.functional_maps.pyFM.refine.mesh_icp_refine(self.FM, self.mesh1, self.mesh2, nit=nit, tol=tol, return_p2p=False,
+        self._FM_icp = housecorr3d.method.functional_maps.pyFM.refine.mesh_icp_refine(self.FM, self.mesh1, self.mesh2, nit=nit, tol=tol, return_p2p=False,
                                                    use_adj=use_adj, n_jobs=n_jobs, verbose=verbose)
 
         if overwrite:
@@ -611,7 +611,7 @@ class FunctionalMapping:
             sub2 = self.mesh2.extract_fps(subsample)
             sub = (sub1,sub2)
 
-        self._FM_zo = housecorr3dv2.method.functional_maps.pyFM.refine.mesh_zoomout_refine(self.FM, self.mesh1, self.mesh2, nit,
+        self._FM_zo = housecorr3d.method.functional_maps.pyFM.refine.mesh_zoomout_refine(self.FM, self.mesh1, self.mesh2, nit,
                                                       step=step, subsample=sub, verbose=verbose)
         if overwrite:
             self.FM_type = 'zoomout'

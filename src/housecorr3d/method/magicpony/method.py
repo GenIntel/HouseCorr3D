@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-from housecorr3dv2.method.method import Method, register_method
+from housecorr3d.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +62,13 @@ class _FeatmapEncoderAdapter:
 @register_method("MagicPonyMethod")
 class MagicPonyMethod(Method):
     """Wraps MagicPony (per-category single-view articulated shape-and-pose
-    reconstruction, https://github.com/elliottwu/MagicPony) as a housecorr3dv2
+    reconstruction, https://github.com/elliottwu/MagicPony) as a housecorr3d
     ``Method``.
 
     Reference implementation: ``od3d.methods.magicpony6d.method.MagicPony6D``.
     Unlike that reference (which drives a whole ``od3d`` benchmark epoch loop),
     this class runs single-frame inference through ``magicpony``'s own
-    ``Trainer``/``MagicPony`` classes and writes the housecorr3dv2 per-batch
+    ``Trainer``/``MagicPony`` classes and writes the housecorr3d per-batch
     contract (``{prefix}pred_cam_tform4x4_obj`` / ``{prefix}pred_obj_size3d`` /
     ``{prefix}pred_mesh``), one lazily-loaded ``Trainer`` per category.
 

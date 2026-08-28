@@ -4,7 +4,7 @@ import logging
 from types import SimpleNamespace
 from typing import Optional
 
-from housecorr3dv2.method.method import Method, register_method
+from housecorr3d.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 

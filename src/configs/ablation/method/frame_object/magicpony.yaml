@@ -3,7 +3,7 @@
 
 # MagicPonyMethod: per-category MagicPony (single-view articulated shape +
 # pose reconstruction, https://github.com/elliottwu/MagicPony) wrapped as a
-# housecorr3dv2 method. Reference implementation this was ported from:
+# housecorr3d method. Reference implementation this was ported from:
 # od3d.methods.magicpony6d.method.MagicPony6D.
 #
 # MagicPony predicts a mesh + pose from the RGB crop alone, so its own

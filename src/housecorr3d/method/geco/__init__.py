@@ -1,1 +1,1 @@
-from housecorr3dv2.method.geco.method import GeCoMethod
+from housecorr3d.method.geco.method import GeCoMethod

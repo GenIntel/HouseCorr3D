@@ -10,7 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from omegaconf import OmegaConf
 
-from housecorr3dv2.method.method import Method, register_method
+from housecorr3d.method.method import Method, register_method
 
 logger = logging.getLogger(__name__)
 

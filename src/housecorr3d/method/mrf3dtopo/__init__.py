@@ -1,1 +1,1 @@
-from housecorr3dv2.method.mrf3dtopo.method import MRF3DTopoMethod
+from housecorr3d.method.mrf3dtopo.method import MRF3DTopoMethod
