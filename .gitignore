@@ -10,6 +10,11 @@ uncond_text.pt
 __pycache__/
 *.pyc
 
+# cloned on demand by the magicpony dep group (setup_slurm.sh), not a submodule:
+# it only carries the vendored MagicPony sources, so a --recurse-submodules
+# clone of this repo must not pull it.
+third_party/od3d/
+
 
 # credentials
 config/platform/credentials/custom/default_custom.yaml
